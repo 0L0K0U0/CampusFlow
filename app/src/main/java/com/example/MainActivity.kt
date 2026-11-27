@@ -97,7 +97,14 @@ import com.example.ui.theme.adaptiveChromeBarColor
 import com.example.ui.viewmodel.MainUiState
 import com.example.ui.viewmodel.MainViewModel
 import com.example.ui.viewmodel.UiToastEvent
+import com.example.widget.WidgetIntents
 import kotlinx.coroutines.launch
+
+data class WidgetLaunchRequest(
+    val id: Long = System.nanoTime(),
+    val destination: String,
+    val taskId: String? = null
+)
 
 object AppRoutes {
     const val MAIN = "main"
@@ -119,10 +126,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var widgetLaunchRequestState by mutableStateOf<WidgetLaunchRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        intent?.data?.let { viewModel.handleOAuthRedirectUri(it) }
+        handleIncomingIntent(intent)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -139,7 +148,12 @@ class MainActivity : ComponentActivity() {
                 customBackgroundPath = uiState.settings.customBackgroundPath,
                 customBackgroundDim = uiState.settings.customBackgroundDim
             ) {
-                CampusFlowRoot(uiState = uiState, viewModel = viewModel)
+                CampusFlowRoot(
+                    uiState = uiState,
+                    viewModel = viewModel,
+                    widgetLaunchRequest = widgetLaunchRequestState,
+                    onConsumeWidgetLaunchRequest = { widgetLaunchRequestState = null }
+                )
             }
         }
     }
@@ -147,7 +161,20 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.data?.let { viewModel.handleOAuthRedirectUri(it) }
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(incoming: Intent?) {
+        incoming?.data?.let { viewModel.handleOAuthRedirectUri(it) }
+        val dest = incoming?.getStringExtra(WidgetIntents.EXTRA_WIDGET_DESTINATION)
+        if (!dest.isNullOrBlank()) {
+            widgetLaunchRequestState = WidgetLaunchRequest(
+                destination = dest,
+                taskId = incoming.getStringExtra(WidgetIntents.EXTRA_TASK_ID)
+            )
+            incoming.removeExtra(WidgetIntents.EXTRA_WIDGET_DESTINATION)
+            incoming.removeExtra(WidgetIntents.EXTRA_TASK_ID)
+        }
     }
 }
 
@@ -162,7 +189,9 @@ private data class MainTabSpec(
 @Composable
 fun CampusFlowRoot(
     uiState: MainUiState,
-    viewModel: MainViewModel
+    viewModel: MainViewModel,
+    widgetLaunchRequest: WidgetLaunchRequest? = null,
+    onConsumeWidgetLaunchRequest: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val navController = rememberNavController()
@@ -175,6 +204,33 @@ fun CampusFlowRoot(
 
     var isNavCollapsed by remember { mutableStateOf(false) }
     var scrollToSyncSignal by remember { mutableStateOf(false) }
+    var homeQuickAddSignal by remember { mutableStateOf(false) }
+    var homeOpenTaskIdSignal by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(widgetLaunchRequest?.id) {
+        val req = widgetLaunchRequest ?: return@LaunchedEffect
+        isNavCollapsed = false
+        if (currentRoute != AppRoutes.MAIN) {
+            navController.popBackStack(AppRoutes.MAIN, inclusive = false)
+        }
+        when (req.destination) {
+            WidgetIntents.DEST_CALENDAR -> pagerState.animateScrollToPage(1)
+            WidgetIntents.DEST_SETTINGS_SYNC -> {
+                scrollToSyncSignal = true
+                pagerState.animateScrollToPage(2)
+            }
+            WidgetIntents.DEST_QUICK_ADD -> {
+                pagerState.animateScrollToPage(0)
+                homeQuickAddSignal = true
+            }
+            WidgetIntents.DEST_TASK_DETAIL -> {
+                pagerState.animateScrollToPage(0)
+                homeOpenTaskIdSignal = req.taskId
+            }
+            else -> pagerState.animateScrollToPage(0)
+        }
+        onConsumeWidgetLaunchRequest()
+    }
 
     LaunchedEffect(currentRoute, pagerState.currentPage) {
         isNavCollapsed = false
@@ -361,7 +417,11 @@ fun CampusFlowRoot(
                                                     if (pagerState.currentPage == 0 && uiState.settings.collapseNavOnScroll) {
                                                         isNavCollapsed = collapsed
                                                     }
-                                                }
+                                                },
+                                                openQuickAddSignal = homeQuickAddSignal,
+                                                onConsumeQuickAddSignal = { homeQuickAddSignal = false },
+                                                openTaskDetailIdSignal = homeOpenTaskIdSignal,
+                                                onConsumeTaskDetailSignal = { homeOpenTaskIdSignal = null }
                                             )
 
                                             1 -> CalendarScreen(

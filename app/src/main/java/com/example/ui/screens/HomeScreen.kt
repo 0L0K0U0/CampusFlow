@@ -137,6 +137,10 @@ fun HomeScreen(
     extraBottomPadding: Dp = 0.dp,
     fabBottomOffset: Dp = 20.dp + extraBottomPadding,
     onScrollCollapseChange: (Boolean) -> Unit = {},
+    openQuickAddSignal: Boolean = false,
+    onConsumeQuickAddSignal: () -> Unit = {},
+    openTaskDetailIdSignal: String? = null,
+    onConsumeTaskDetailSignal: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -149,6 +153,24 @@ fun HomeScreen(
     var editingManualTask by remember { mutableStateOf<TodoTaskEntity?>(null) }
     var showSearchBar by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+
+    LaunchedEffect(openQuickAddSignal) {
+        if (openQuickAddSignal) {
+            showAddDialog = true
+            onConsumeQuickAddSignal()
+        }
+    }
+
+    LaunchedEffect(openTaskDetailIdSignal, uiState.allTasks) {
+        val targetId = openTaskDetailIdSignal
+        if (!targetId.isNullOrBlank()) {
+            val matched = uiState.allTasks.firstOrNull { it.id == targetId }
+            if (matched != null) {
+                selectedTaskForSheet = matched
+                onConsumeTaskDetailSignal()
+            }
+        }
+    }
 
     ObserveLazyListScrollCollapse(
         listState = listState,

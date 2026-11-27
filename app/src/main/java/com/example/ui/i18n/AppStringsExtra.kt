@@ -208,7 +208,20 @@ val ZhTwStrings = ZhCnStrings.copy(
     guideScreenTitle = "Moodle 帳號接入說明",
     guideMoodleHeading = "一、連結學校 Moodle 平台",
     guidePrivacyHeading = "二、本機隱私與容錯說明",
-    backLabel = "返回"
+    backLabel = "返回",
+    widgetUpcomingTitle = "待辦截止清單",
+    widgetPendingBadge = { n -> "$n 待辦" },
+    widgetEmptyTasksTitle = "目前暫無未完成待辦",
+    widgetEmptyTasksBody = "點擊右上角 + 新增任務或同步 Moodle",
+    widgetCountdownTitle = "DDL 倒數計時",
+    widgetCountdownNoDueTitle = "暫無緊迫截止任務",
+    widgetCountdownNoDueSubtitle = "點右上角 + 新增待辦或開啟行事曆",
+    widgetCountdownStatsLine = { pending, soon, overdue -> "待辦 $pending · 臨近 $soon · 逾期 $overdue" },
+    widgetTodayTitle = "今日作業與課件",
+    widgetTodayDateSubtitle = { date, week -> "$date · 第${week}週" },
+    widgetTodayMaterialBadge = "課件資料",
+    widgetTodayEmptyTitle = "今日暫無截止作業或新課件",
+    widgetTodayEmptyBody = "點擊右上角進入課程日曆或立即重新整理"
 )
 
 val JaStrings = EnStrings.copy(
@@ -402,7 +415,18 @@ val JaStrings = EnStrings.copy(
     clearCompletedConfirmBody = { count -> "完了済みの $count 件を削除しますか？未完了タスクは残ります。" },
     clearCompletedToast = { count -> "$count 件の完了タスクを削除しました" },
     guideScreenTitle = "Moodle 連携ガイド",
-    backLabel = "戻る"
+    backLabel = "戻る",
+    widgetUpcomingTitle = "期限タスク一覧",
+    widgetPendingBadge = { n -> "残り$n" },
+    widgetEmptyTasksTitle = "未完了タスクはありません",
+    widgetEmptyTasksBody = "右上の + から追加、またはMoodle同期",
+    widgetCountdownTitle = "締切カウントダウン",
+    widgetCountdownNoDueTitle = "直近の締切はありません",
+    widgetCountdownStatsLine = { pending, soon, overdue -> "残 $pending · 間近 $soon · 超過 $overdue" },
+    widgetTodayTitle = "今日の課題・配布資料",
+    widgetTodayDateSubtitle = { date, week -> "$date · 第${week}週" },
+    widgetTodayMaterialBadge = "配布資料",
+    widgetTodayEmptyTitle = "今日の締切・新着資料はありません"
 )
 
 val KoStrings = EnStrings.copy(
@@ -533,7 +557,15 @@ val KoStrings = EnStrings.copy(
     wifiOnlySyncTitle = "Wi-Fi 연결 시에만 백그라운드 동기화",
     dataSectionTitle = "데이터 관리 및 정보",
     clearCompletedBtn = "완료된 할 일 비우기",
-    backLabel = "뒤로"
+    backLabel = "뒤로",
+    widgetUpcomingTitle = "예정된 할 일",
+    widgetPendingBadge = { n -> "${n}개 남음" },
+    widgetEmptyTasksTitle = "미완료 할 일이 없습니다",
+    widgetCountdownTitle = "마감 카운트다운",
+    widgetCountdownStatsLine = { pending, soon, overdue -> "남음 $pending · 임박 $soon · 초과 $overdue" },
+    widgetTodayTitle = "오늘의 과제 및 자료",
+    widgetTodayDateSubtitle = { date, week -> "$date · ${week}주차" },
+    widgetTodayMaterialBadge = "강의자료"
 )
 
 val EsStrings = EnStrings.copy(
@@ -636,7 +668,10 @@ val EsStrings = EnStrings.copy(
     wifiOnlySyncTitle = "Sincronizar en segundo plano solo por Wi-Fi",
     dataSectionTitle = "Datos y Acerca de",
     clearCompletedBtn = "Limpiar completadas",
-    backLabel = "Volver"
+    backLabel = "Volver",
+    widgetUpcomingTitle = "Tareas Próximas",
+    widgetTodayTitle = "Hoy y Materiales",
+    widgetTodayMaterialBadge = "Material"
 )
 
 val FrStrings = EnStrings.copy(
@@ -739,7 +774,10 @@ val FrStrings = EnStrings.copy(
     wifiOnlySyncTitle = "Synchronisation en arrière-plan en Wi-Fi uniquement",
     dataSectionTitle = "Données et À propos",
     clearCompletedBtn = "Effacer les tâches terminées",
-    backLabel = "Retour"
+    backLabel = "Retour",
+    widgetUpcomingTitle = "Tâches à venir",
+    widgetTodayTitle = "Aujourd'hui & Supports",
+    widgetTodayMaterialBadge = "Support"
 )
 
 val DeStrings = EnStrings.copy(
@@ -842,5 +880,8 @@ val DeStrings = EnStrings.copy(
     wifiOnlySyncTitle = "Hintergrund-Sync nur über WLAN",
     dataSectionTitle = "Daten & Info",
     clearCompletedBtn = "Erledigte Aufgaben löschen",
-    backLabel = "Zurück"
+    backLabel = "Zurück",
+    widgetUpcomingTitle = "Anstehende Aufgaben",
+    widgetTodayTitle = "Heute & Materialien",
+    widgetTodayMaterialBadge = "Material"
 )

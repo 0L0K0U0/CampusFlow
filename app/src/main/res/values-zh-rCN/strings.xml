@@ -1,0 +1,8 @@
+<resources>
+    <string name="widget_upcoming_tasks_label">待办截止清单</string>
+    <string name="widget_upcoming_tasks_desc">在桌面直接查看近期作业与考试截止时间，支持一键勾选完成</string>
+    <string name="widget_countdown_label">DDL 紧迫倒计时</string>
+    <string name="widget_countdown_desc">一目了然查看最近到期任务倒计时与待办数量统计</string>
+    <string name="widget_today_overview_label">今日作业与课件</string>
+    <string name="widget_today_overview_desc">在桌面查看今日待交作业与老师最新上传的课件资料</string>
+</resources>

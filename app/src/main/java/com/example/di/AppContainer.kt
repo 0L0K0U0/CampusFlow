@@ -6,6 +6,7 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.PreferencesRepository
 import com.example.data.remote.MoodleApiClient
 import com.example.domain.TaskSyncEngine
+import com.example.widget.WidgetUpdater
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -28,7 +29,8 @@ class AppContainer(context: Context) {
             todoDao = database.todoDao(),
             materialDao = database.courseMaterialDao(),
             prefs = preferencesRepository,
-            syncEngine = syncEngine
+            syncEngine = syncEngine,
+            onDataChanged = { WidgetUpdater.refreshAll(appContext) }
         )
     }
 }

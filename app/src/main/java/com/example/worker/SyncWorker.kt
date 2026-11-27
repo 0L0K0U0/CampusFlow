@@ -9,6 +9,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.CampusFlowApp
+import com.example.widget.WidgetUpdater
 import java.util.concurrent.TimeUnit
 
 class SyncWorker(
@@ -19,6 +20,7 @@ class SyncWorker(
     override suspend fun doWork(): Result {
         val app = applicationContext as? CampusFlowApp ?: return Result.failure()
         val moodleRes = app.container.syncEngine.syncAllConfigured()
+        WidgetUpdater.refreshAll(applicationContext)
         return if (moodleRes?.isFailure == true) Result.retry() else Result.success()
     }
 

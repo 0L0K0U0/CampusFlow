@@ -24,7 +24,8 @@ class TodoRepository(
     private val todoDao: TodoDao,
     private val materialDao: CourseMaterialDao,
     private val prefs: PreferencesRepository,
-    private val syncEngine: TaskSyncEngine
+    private val syncEngine: TaskSyncEngine,
+    private val onDataChanged: () -> Unit = {}
 ) {
     val allTasks: Flow<List<TodoTaskEntity>> = todoDao.observeAllTasks()
     val allMaterials: Flow<List<CourseMaterialEntity>> = materialDao.observeAllMaterials()
@@ -37,6 +38,7 @@ class TodoRepository(
         todoDao.deleteDemoTasks()
         materialDao.deleteDemoMaterials()
         prefs.clearLegacyDemoStateIfUnconfigured()
+        onDataChanged()
     }
 
     suspend fun toggleTaskCompletion(taskId: String, completed: Boolean) {
@@ -47,6 +49,7 @@ class TodoRepository(
             completedAtMillis = if (completed) now else null,
             updatedAtMillis = now
         )
+        onDataChanged()
     }
 
     suspend fun addManualTask(
@@ -73,6 +76,7 @@ class TodoRepository(
             updatedAtMillis = now
         )
         todoDao.upsert(task)
+        onDataChanged()
     }
 
     suspend fun updateManualTask(
@@ -96,27 +100,53 @@ class TodoRepository(
                 updatedAtMillis = System.currentTimeMillis()
             )
         )
+        onDataChanged()
     }
 
     suspend fun deleteTask(taskId: String) {
         todoDao.deleteById(taskId)
+        onDataChanged()
     }
 
-    suspend fun clearCompletedTasks(): Int = todoDao.deleteCompletedTasks()
+    suspend fun clearCompletedTasks(): Int {
+        val count = todoDao.deleteCompletedTasks()
+        onDataChanged()
+        return count
+    }
 
-    suspend fun syncMoodle(): Result<MergeSyncStats> = syncEngine.syncMoodle()
+    suspend fun syncMoodle(): Result<MergeSyncStats> {
+        val result = syncEngine.syncMoodle()
+        onDataChanged()
+        return result
+    }
 
-    suspend fun syncAll(): Result<MergeSyncStats>? = syncEngine.syncAllConfigured()
+    suspend fun syncAll(): Result<MergeSyncStats>? {
+        val result = syncEngine.syncAllConfigured()
+        onDataChanged()
+        return result
+    }
 
-    suspend fun setLanguage(language: AppLanguage) = prefs.setLanguage(language)
+    suspend fun setLanguage(language: AppLanguage) {
+        prefs.setLanguage(language)
+        onDataChanged()
+    }
 
     suspend fun setUiStyle(style: UiStyle) = prefs.setUiStyle(style)
 
-    suspend fun setColorMode(mode: ColorMode) = prefs.setColorMode(mode)
+    suspend fun setColorMode(mode: ColorMode) {
+        prefs.setColorMode(mode)
+        onDataChanged()
+    }
 
-    suspend fun setColorPalette(palette: ColorPalette) = prefs.setColorPalette(palette)
+    suspend fun setColorPalette(palette: ColorPalette) {
+        prefs.setColorPalette(palette)
+        onDataChanged()
+    }
 
-    suspend fun setCustomButtonColor(argb: Long) = prefs.setCustomButtonColor(argb)
+    suspend fun setCustomButtonColor(argb: Long) {
+        prefs.setCustomButtonColor(argb)
+        onDataChanged()
+    }
 
     suspend fun setGlassAutoAdjust(auto: Boolean) = prefs.setGlassAutoAdjust(auto)
 
@@ -140,14 +170,22 @@ class TodoRepository(
 
     suspend fun setSyncOnWifiOnly(wifiOnly: Boolean) = prefs.setSyncOnWifiOnly(wifiOnly)
 
-    suspend fun setDueSoonHours(hours: Int) = prefs.setDueSoonHours(hours)
+    suspend fun setDueSoonHours(hours: Int) {
+        prefs.setDueSoonHours(hours)
+        onDataChanged()
+    }
 
     suspend fun setHideCompletedTasks(hide: Boolean) = prefs.setHideCompletedTasks(hide)
 
-    suspend fun setCourseVisibleInSemester(courseLabel: String, visible: Boolean) =
+    suspend fun setCourseVisibleInSemester(courseLabel: String, visible: Boolean) {
         prefs.setCourseVisibleInSemester(courseLabel, visible)
+        onDataChanged()
+    }
 
-    suspend fun showAllSemesterCourses() = prefs.showAllSemesterCourses()
+    suspend fun showAllSemesterCourses() {
+        prefs.showAllSemesterCourses()
+        onDataChanged()
+    }
 
     private fun extractOptionalCourseCode(raw: String?): String? {
         if (raw.isNullOrBlank()) return null

@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">CampusFlow</string>
+    <string name="widget_upcoming_tasks_label">Upcoming Tasks</string>
+    <string name="widget_upcoming_tasks_desc">View upcoming assignments and check off tasks directly on your home screen</string>
+    <string name="widget_countdown_label">DDL Countdown</string>
+    <string name="widget_countdown_desc">Track your next urgent deadline and pending task stats at a glance</string>
+    <string name="widget_today_overview_label">Today\'s Classes &amp; Uploads</string>
+    <string name="widget_today_overview_desc">See homework due today and newly uploaded teacher course materials</string>
 </resources>

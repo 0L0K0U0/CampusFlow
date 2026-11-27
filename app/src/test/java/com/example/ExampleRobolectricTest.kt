@@ -1,6 +1,9 @@
 package com.example
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.AlarmClock
 import android.util.Base64
 import androidx.compose.ui.test.assert
@@ -41,6 +44,11 @@ import com.example.data.remote.MoodleApiClient
 import com.example.domain.CalendarHelper
 import com.example.domain.ClockAlarmHelper
 import com.example.domain.TaskSyncEngine
+import com.example.widget.DeadlineCountdownWidgetProvider
+import com.example.widget.TodayOverviewEntry
+import com.example.widget.TodayOverviewWidgetProvider
+import com.example.widget.UpcomingTasksWidgetProvider
+import com.example.widget.WidgetDataLoader
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -614,5 +622,71 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("alarm_preset_custom").performClick()
         composeRule.onNodeWithTag("alarm_custom_minutes_input").performTextReplacement("45")
         composeRule.onNodeWithTag("set_clock_alarm_btn").assertIsDisplayed()
+    }
+
+    @Test
+    fun `desktop app widgets are registered and render upcoming tasks countdown and today uploads`() {
+        composeRule.waitForIdle()
+        val app = composeRule.activity.application as CampusFlowApp
+        val context = app.applicationContext
+        val resolvedReceivers = context.packageManager.queryBroadcastReceivers(
+            Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).setPackage(context.packageName),
+            PackageManager.GET_META_DATA
+        )
+        val registeredNames = resolvedReceivers.map { it.activityInfo.name }
+        assertTrue(registeredNames.contains(UpcomingTasksWidgetProvider::class.java.name))
+        assertTrue(registeredNames.contains(DeadlineCountdownWidgetProvider::class.java.name))
+        assertTrue(registeredNames.contains(TodayOverviewWidgetProvider::class.java.name))
+        assertTrue(resolvedReceivers.all { it.activityInfo.metaData?.containsKey(AppWidgetManager.META_DATA_APPWIDGET_PROVIDER) == true })
+
+        val now = System.currentTimeMillis()
+        val urgentTask = TodoTaskEntity(
+            id = "widget_task_1",
+            title = "Operating Systems Lab 2",
+            category = TaskCategory.ASSIGNMENT,
+            courseName = "CS 350 · Operating Systems",
+            courseCode = "CS 350",
+            dueEpochMillis = now + 2 * 3_600_000L,
+            hasMoodleSource = true
+        )
+        val hiddenCourseTask = TodoTaskEntity(
+            id = "widget_task_hidden",
+            title = "Old Semester Essay",
+            category = TaskCategory.ASSIGNMENT,
+            courseName = "HIST 101 · World History",
+            courseCode = "HIST 101",
+            dueEpochMillis = now + 3_600_000L,
+            hasMoodleSource = true
+        )
+        val upload = CourseMaterialEntity(
+            id = "widget_mat_1",
+            title = "Process Scheduling Slides.pdf",
+            courseName = "CS 350 · Operating Systems",
+            courseCode = "CS 350",
+            sectionName = "Week 6",
+            moduleType = "resource",
+            uploadedAtMillis = now - 1_800_000L
+        )
+
+        runBlocking {
+            app.container.database.todoDao().upsertAll(listOf(urgentTask, hiddenCourseTask))
+            app.container.database.courseMaterialDao().upsertAll(listOf(upload))
+            app.container.preferencesRepository.setCourseVisibleInSemester("HIST 101 · World History", false)
+            app.container.preferencesRepository.setCustomButtonColor(0xFF10B981L)
+        }
+
+        val snapshot = runBlocking { WidgetDataLoader.load(context) }
+        assertEquals(1, snapshot.pendingCount)
+        assertEquals("widget_task_1", snapshot.nextUrgentTask?.id)
+        assertEquals(0xFF10B981.toInt(), snapshot.theme.accentArgb)
+        assertTrue(snapshot.todayEntries.any { it is TodayOverviewEntry.DueTaskEntry && it.task.id == "widget_task_1" })
+        assertTrue(snapshot.todayEntries.any { it is TodayOverviewEntry.MaterialEntry && it.material.id == "widget_mat_1" })
+
+        val upcomingViews = UpcomingTasksWidgetProvider.buildRemoteViews(context, snapshot, appWidgetId = 1)
+        val countdownViews = DeadlineCountdownWidgetProvider.buildRemoteViews(context, snapshot, appWidgetId = 2)
+        val todayViews = TodayOverviewWidgetProvider.buildRemoteViews(context, snapshot, appWidgetId = 3)
+        assertEquals(R.layout.widget_upcoming_tasks, upcomingViews.layoutId)
+        assertEquals(R.layout.widget_deadline_countdown, countdownViews.layoutId)
+        assertEquals(R.layout.widget_today_overview, todayViews.layoutId)
     }
 }

@@ -283,7 +283,21 @@ data class AppStrings(
     val guideMoodleSteps: List<String>,
     val guidePrivacyHeading: String,
     val guidePrivacyBody: String,
-    val backLabel: String
+    val backLabel: String,
+    // Desktop widgets
+    val widgetUpcomingTitle: String,
+    val widgetPendingBadge: (Int) -> String,
+    val widgetEmptyTasksTitle: String,
+    val widgetEmptyTasksBody: String,
+    val widgetCountdownTitle: String,
+    val widgetCountdownNoDueTitle: String,
+    val widgetCountdownNoDueSubtitle: String,
+    val widgetCountdownStatsLine: (Int, Int, Int) -> String,
+    val widgetTodayTitle: String,
+    val widgetTodayDateSubtitle: (String, Int) -> String,
+    val widgetTodayMaterialBadge: String,
+    val widgetTodayEmptyTitle: String,
+    val widgetTodayEmptyBody: String
 ) {
     fun categoryLabel(category: TaskCategory): String = when (category) {
         TaskCategory.QUIZ -> categoryQuiz
@@ -563,7 +577,20 @@ val ZhCnStrings = AppStrings(
     ),
     guidePrivacyHeading = "二、本地隐私与容错说明",
     guidePrivacyBody = "所有待办清单、课程资料缓存、完成勾选状态、主题、壁纸与语言偏好均保存在设备本地数据库与 DataStore 中。若某次 Moodle 同步失败，系统会展示具体错误原因并完整保留上次成功同步的数据及勾选记录。",
-    backLabel = "返回"
+    backLabel = "返回",
+    widgetUpcomingTitle = "待办截止清单",
+    widgetPendingBadge = { n -> "$n 待办" },
+    widgetEmptyTasksTitle = "当前暂无未完成待办",
+    widgetEmptyTasksBody = "点击右上角 + 添加任务或同步 Moodle",
+    widgetCountdownTitle = "DDL 倒计时",
+    widgetCountdownNoDueTitle = "暂无紧迫截止任务",
+    widgetCountdownNoDueSubtitle = "点右上角 + 新建待办或打开日历",
+    widgetCountdownStatsLine = { pending, soon, overdue -> "待办 $pending · 临近 $soon · 逾期 $overdue" },
+    widgetTodayTitle = "今日作业与课件",
+    widgetTodayDateSubtitle = { date, week -> "$date · 第${week}周" },
+    widgetTodayMaterialBadge = "课件资料",
+    widgetTodayEmptyTitle = "今日暂无截止作业或新课件",
+    widgetTodayEmptyBody = "点击右上角进入课程日历或立即刷新"
 )
 
 val EnStrings = AppStrings(
@@ -786,7 +813,20 @@ val EnStrings = AppStrings(
     ),
     guidePrivacyHeading = "2. Local Storage & Resilience",
     guidePrivacyBody = "All tasks, course material caches, completion checkmarks, theme styles, wallpapers, and language choices are stored locally in Room & DataStore. Failed syncs display diagnostics while keeping your last synced checklist intact.",
-    backLabel = "Back"
+    backLabel = "Back",
+    widgetUpcomingTitle = "Upcoming Tasks",
+    widgetPendingBadge = { n -> "$n Left" },
+    widgetEmptyTasksTitle = "All caught up!",
+    widgetEmptyTasksBody = "Tap + to add a task or sync Moodle",
+    widgetCountdownTitle = "DDL Countdown",
+    widgetCountdownNoDueTitle = "No urgent deadlines",
+    widgetCountdownNoDueSubtitle = "Tap + to add a task or open CampusFlow",
+    widgetCountdownStatsLine = { pending, soon, overdue -> "Left $pending · Soon $soon · Late $overdue" },
+    widgetTodayTitle = "Today & Uploads",
+    widgetTodayDateSubtitle = { date, week -> "$date · W$week" },
+    widgetTodayMaterialBadge = "Material",
+    widgetTodayEmptyTitle = "Nothing due today",
+    widgetTodayEmptyBody = "Tap Calendar to browse weekly uploads"
 )
 
 fun stringsFor(language: EffectiveLanguage): AppStrings = when (language) {
