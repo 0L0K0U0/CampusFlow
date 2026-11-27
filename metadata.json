@@ -1,0 +1,6 @@
+{
+  "name": "CampusFlow",
+  "description": "Academic todo and course calendar aggregator syncing Moodle assignments and teacher uploads alongside manual tasks with Material 3 and Frosted Glass themes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
