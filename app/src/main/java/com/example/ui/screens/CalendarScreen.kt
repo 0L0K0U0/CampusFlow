@@ -87,8 +87,6 @@ import com.example.ui.theme.CampusVisualConfig
 import com.example.ui.theme.LocalCampusVisualConfig
 import com.example.ui.theme.MoodleOrange
 import com.example.ui.theme.ObserveLazyListScrollCollapse
-import com.example.ui.theme.TealSecondaryDark
-import com.example.ui.theme.TealSecondaryLight
 import com.example.ui.theme.adaptiveFilterChipBorder
 import com.example.ui.theme.adaptiveFilterChipColors
 import com.example.ui.viewmodel.MainUiState
@@ -149,7 +147,7 @@ fun CalendarScreen(
         CalendarHelper.startOfWeekMondayMillis(selectedAnchorMillis)
     }
 
-    val uploadAccent = if (visual.isDark) TealSecondaryDark else TealSecondaryLight
+    val uploadAccent = MaterialTheme.colorScheme.secondary
     val homeworkAccent = MoodleOrange
 
     val listState = rememberLazyListState()
@@ -254,7 +252,7 @@ fun CalendarScreen(
                         showNotesPreview = uiState.settings.showTaskNotesPreview,
                         onMaterialClick = { mat ->
                             val url = mat.url
-                            if (!url.isNullOrBlank() && !url.contains("example.edu")) {
+                            if (!url.isNullOrBlank()) {
                                 openExternalUrl(context, url, strings.linkOpenHint)
                             }
                         },

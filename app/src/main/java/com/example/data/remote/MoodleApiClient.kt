@@ -3,6 +3,7 @@ package com.example.data.remote
 import com.example.data.model.CourseMaterialEntity
 import com.example.data.model.TaskCategory
 import com.example.data.model.TodoTaskEntity
+import com.example.domain.formatCourseDisplayLabel
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -19,7 +20,8 @@ import java.util.concurrent.TimeUnit
 data class MoodleFetchResult(
     val accountLabel: String,
     val tasks: List<TodoTaskEntity>,
-    val materials: List<CourseMaterialEntity> = emptyList()
+    val materials: List<CourseMaterialEntity> = emptyList(),
+    val courses: List<String> = emptyList()
 )
 
 class MoodleApiClient(
@@ -359,7 +361,8 @@ class MoodleApiClient(
             MoodleFetchResult(
                 accountLabel = accountLabel,
                 tasks = collected.values.toList(),
-                materials = collectedMaterials.distinctBy { it.id }
+                materials = collectedMaterials.distinctBy { it.id },
+                courses = courses.mapNotNull { formatCourseDisplayLabel(it.shortname, it.fullname) }.distinct()
             )
         }
     }

@@ -14,6 +14,7 @@ import com.example.data.local.UserSettings
 import com.example.data.model.AppLanguage
 import com.example.data.model.BackgroundPreset
 import com.example.data.model.ColorMode
+import com.example.data.model.ColorPalette
 import com.example.data.model.CompletionFilter
 import com.example.data.model.CourseMaterialEntity
 import com.example.data.model.SourceSyncStatus
@@ -25,6 +26,7 @@ import com.example.data.model.UiStyle
 import com.example.data.remote.MoodleApiClient
 import com.example.domain.TaskFilterSorter
 import com.example.domain.TaskFilterState
+import com.example.domain.courseDisplayLabel
 import com.example.worker.SyncWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -47,6 +50,7 @@ data class MainUiState(
     val filteredTasks: List<TodoTaskEntity> = emptyList(),
     val allMaterials: List<CourseMaterialEntity> = emptyList(),
     val availableCourses: List<String> = emptyList(),
+    val allCoursesForSelection: List<String> = emptyList(),
     val filterState: TaskFilterState = TaskFilterState(),
     val pendingCount: Int = 0,
     val overdueCount: Int = 0,
@@ -62,8 +66,6 @@ sealed interface UiToastEvent {
     data class SyncSuccess(val sourceName: String, val fetched: Int, val merged: Int) : UiToastEvent
     data class SyncError(val sourceName: String, val reason: String) : UiToastEvent
     data object MoodleNotConfigured : UiToastEvent
-    data object DemoErrorTriggered : UiToastEvent
-    data object DemoResetDone : UiToastEvent
     data class ClearedCompleted(val count: Int) : UiToastEvent
     data class Message(val text: String) : UiToastEvent
 }
@@ -85,34 +87,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.allMaterials,
         filterState,
         repository.userSettings,
+        repository.knownMoodleCourses,
         repository.moodleConfig,
         repository.moodleSyncStatus,
         isRefreshing
     ) { values ->
         @Suppress("UNCHECKED_CAST")
-        val tasks = values[0] as List<TodoTaskEntity>
+        val rawTasks = values[0] as List<TodoTaskEntity>
         @Suppress("UNCHECKED_CAST")
-        val materials = values[1] as List<CourseMaterialEntity>
+        val rawMaterials = values[1] as List<CourseMaterialEntity>
         val filter = values[2] as TaskFilterState
         val settings = values[3] as UserSettings
-        val moodleCfg = values[4] as MoodleConfig
-        val moodleStatus = values[5] as SourceSyncStatus
-        val refreshing = values[6] as Boolean
+        @Suppress("UNCHECKED_CAST")
+        val knownCourses = values[4] as Set<String>
+        val moodleCfg = values[5] as MoodleConfig
+        val moodleStatus = values[6] as SourceSyncStatus
+        val refreshing = values[7] as Boolean
+
+        val allCoursesForSelection = buildList {
+            rawTasks.mapNotNullTo(this) { it.courseDisplayLabel() }
+            rawMaterials.mapNotNullTo(this) { it.courseDisplayLabel() }
+            knownCourses.mapTo(this) { it.trim() }
+        }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+            .sorted()
+
+        val visibleTasks = TaskFilterSorter.filterVisibleTasksBySemester(rawTasks, settings.hiddenCourses)
+        val visibleMaterials = TaskFilterSorter.filterVisibleMaterialsBySemester(rawMaterials, settings.hiddenCourses)
 
         val now = System.currentTimeMillis()
         val filtered = TaskFilterSorter.filterAndSort(
-            tasks = tasks,
+            tasks = visibleTasks,
             filter = filter,
             nowMillis = now,
             dueSoonWindowHours = settings.dueSoonHours,
-            hideCompleted = settings.hideCompletedTasks
+            hideCompleted = settings.hideCompletedTasks,
+            hiddenCourses = settings.hiddenCourses
         )
-        val courses = TaskFilterSorter.extractDistinctCourses(tasks)
+        val courses = TaskFilterSorter.extractDistinctCourses(visibleTasks)
         var pending = 0
         var overdue = 0
         var dueSoon = 0
         var completed = 0
-        tasks.forEach { t ->
+        visibleTasks.forEach { t ->
             when (TaskFilterSorter.computeUrgency(t, now, settings.dueSoonHours)) {
                 TaskUrgency.COMPLETED -> completed++
                 TaskUrgency.OVERDUE -> {
@@ -128,10 +146,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         MainUiState(
-            allTasks = tasks,
+            allTasks = visibleTasks,
             filteredTasks = filtered,
-            allMaterials = materials,
+            allMaterials = visibleMaterials,
             availableCourses = courses,
+            allCoursesForSelection = allCoursesForSelection,
             filterState = filter,
             pendingCount = pending,
             overdueCount = overdue,
@@ -142,11 +161,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             moodleSyncStatus = moodleStatus,
             isRefreshing = refreshing
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = MainUiState()
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = MainUiState()
+        )
 
     // --- Filter Actions ---
     fun setCourseFilter(course: String?) {
@@ -216,7 +237,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- Moodle Sync & Account Actions ---
-    fun syncAllOrDemo() {
+    fun syncNow() {
         viewModelScope.launch {
             isRefreshing.value = true
             try {
@@ -326,24 +347,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Demo Lab Actions ---
-    fun resetDemoData() {
-        viewModelScope.launch {
-            repository.resetDemoData()
-            _toastEvents.emit(UiToastEvent.DemoResetDone)
-        }
-    }
-
-    fun simulateMoodleFailure() {
-        viewModelScope.launch {
-            repository.simulateConnectionError(
-                TaskSource.MOODLE,
-                "HTTP 401 Invalid token / Moodle session expired (last synced list preserved)"
-            )
-            _toastEvents.emit(UiToastEvent.DemoErrorTriggered)
-        }
-    }
-
     // --- Settings Actions ---
     fun toggleLightDarkMode(currentlyDark: Boolean) {
         viewModelScope.launch {
@@ -361,6 +364,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setColorMode(mode: ColorMode) {
         viewModelScope.launch { repository.setColorMode(mode) }
+    }
+
+    fun setColorPalette(palette: ColorPalette) {
+        viewModelScope.launch { repository.setColorPalette(palette) }
+    }
+
+    fun setCustomButtonColor(argb: Long) {
+        viewModelScope.launch { repository.setCustomButtonColor(argb) }
+    }
+
+    fun setCourseVisibleInSemester(courseLabel: String, visible: Boolean) {
+        viewModelScope.launch { repository.setCourseVisibleInSemester(courseLabel, visible) }
+    }
+
+    fun showAllSemesterCourses() {
+        viewModelScope.launch { repository.showAllSemesterCourses() }
     }
 
     fun setGlassAutoAdjust(auto: Boolean) {

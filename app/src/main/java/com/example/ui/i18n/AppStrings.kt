@@ -4,6 +4,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.example.data.model.AppLanguage
 import com.example.data.model.BackgroundPreset
 import com.example.data.model.ColorMode
+import com.example.data.model.ColorPalette
 import com.example.data.model.SyncState
 import com.example.data.model.TaskCategory
 import com.example.data.model.TaskSource
@@ -105,7 +106,6 @@ data class AppStrings(
     // Empty states
     val emptyTasksTitle: String,
     val emptyTasksBody: String,
-    val loadDemoDataAction: String,
     // Calendar screen
     val calendarTitle: String,
     val calendarSubtitle: String,
@@ -132,6 +132,17 @@ data class AppStrings(
     val markComplete: String,
     val markIncomplete: String,
     val linkOpenHint: String,
+    // Clock app alarm reminder
+    val alarmReminderTitle: String,
+    val alarmReminderPendingHint: String,
+    val alarmPresetLabel: (Int) -> String,
+    val alarmCustomChip: String,
+    val alarmCustomMinutesLabel: String,
+    val alarmScheduledPreview: (String) -> String,
+    val alarmPastWarning: String,
+    val alarmSetClockBtn: String,
+    val alarmClockUnavailableHint: String,
+    val alarmSetSuccessHint: (String) -> String,
     // Add / Edit Task dialog
     val addManualTaskTitle: String,
     val editManualTaskTitle: String,
@@ -185,12 +196,6 @@ data class AppStrings(
     val moodleUsernameLabel: String,
     val moodlePasswordLabel: String,
     val moodleAuthorizeSave: String,
-    // Demo & Test Lab
-    val demoLabTitle: String,
-    val demoLabSubtitle: String,
-    val demoResetBtn: String,
-    val demoErrorTestBtn: String,
-    val demoErrorToast: String,
     val syncSuccessToast: (String, Int, Int) -> String,
     val syncFailedToast: (String, String) -> String,
     // Settings
@@ -223,6 +228,27 @@ data class AppStrings(
     val colorModeLight: String,
     val colorModeDark: String,
     val colorModeFollowSystem: String,
+    val colorPaletteSectionTitle: String,
+    val colorPaletteSectionDesc: String,
+    val colorPaletteAcademicTitle: String,
+    val colorPaletteAcademicDesc: String,
+    val colorPaletteMacaronTitle: String,
+    val colorPaletteMacaronDesc: String,
+    val colorPaletteCustomTitle: String,
+    val colorPaletteCustomDesc: String,
+    val customColorQuickPresetsLabel: String,
+    val customColorHueLabel: String,
+    val customColorBrightnessLabel: String,
+    val customColorHexLabel: String,
+    val customColorApplyBtn: String,
+    val customColorPreviewBtn: String,
+    val semesterCoursesTitle: String,
+    val semesterCoursesShortLabel: String,
+    val semesterCoursesEntryHint: String,
+    val semesterCoursesDesc: String,
+    val semesterCoursesEmpty: String,
+    val semesterCoursesSelectedSummary: (Int, Int) -> String,
+    val semesterCoursesSelectAll: String,
     val cornerRadiusTitle: String,
     val cornerRadiusDesc: String,
     val cornerSharp: String,
@@ -309,6 +335,12 @@ data class AppStrings(
         ColorMode.DARK -> colorModeDark
         ColorMode.FOLLOW_SYSTEM -> colorModeFollowSystem
     }
+
+    fun colorPaletteLabel(palette: ColorPalette): String = when (palette) {
+        ColorPalette.ACADEMIC -> colorPaletteAcademicTitle
+        ColorPalette.MACARON -> colorPaletteMacaronTitle
+        ColorPalette.CUSTOM -> colorPaletteCustomTitle
+    }
 }
 
 val ZhCnStrings = AppStrings(
@@ -349,9 +381,8 @@ val ZhCnStrings = AppStrings(
     dueInMinutes = { m -> "剩 $m 分钟" },
     dueInHours = { h -> "剩 $h 小时" },
     dueInDays = { d -> "剩 $d 天" },
-    emptyTasksTitle = "当前筛选下暂无待办",
-    emptyTasksBody = "你可以点击右下角添加待办、前往「设置 → Moodle 同步」连接学校账号，或加载演示数据。",
-    loadDemoDataAction = "加载演示数据",
+    emptyTasksTitle = "当前列表暂无待办",
+    emptyTasksBody = "你可以点击右下角添加待办，或前往「设置 → Moodle 同步」连接学校账号。",
     calendarTitle = "课程日历",
     calendarSubtitle = "点击日期或周次，查看老师上传的课件资料与需提交的作业",
     calendarDayMode = "按日",
@@ -375,7 +406,23 @@ val ZhCnStrings = AppStrings(
     deleteTask = "删除任务",
     markComplete = "标记已完成",
     markIncomplete = "恢复为未完成",
-    linkOpenHint = "若外部链接为演示地址，将优先在浏览器尝试打开。",
+    linkOpenHint = "无法在浏览器中打开该链接，请检查网址或系统浏览器设置。",
+    alarmReminderTitle = "手机时钟铃声提醒",
+    alarmReminderPendingHint = "该任务截止时间「待确认」，明确截止时间后可联动手机时钟设置闹钟。",
+    alarmPresetLabel = { mins ->
+        when {
+            mins >= 1440 -> "提前${mins / 1440}天"
+            mins >= 60 && mins % 60 == 0 -> "提前${mins / 60}小时"
+            else -> "提前${mins}分钟"
+        }
+    },
+    alarmCustomChip = "自定义",
+    alarmCustomMinutesLabel = "提前多少分钟提醒（如 45）",
+    alarmScheduledPreview = { time -> "预计响铃时间：$time" },
+    alarmPastWarning = "该提前时间已过，建议选更短的提前时间或在时钟内手动微调。",
+    alarmSetClockBtn = "添加到手机时钟闹钟",
+    alarmClockUnavailableHint = "未检测到可接收闹钟请求的手机时钟应用，请手动在时钟中设置。",
+    alarmSetSuccessHint = { time -> "已打开手机时钟准备设置 $time 的提醒闹钟" },
     addManualTaskTitle = "添加个人待办",
     editManualTaskTitle = "编辑待办任务",
     taskTitleLabel = "要做什么",
@@ -426,11 +473,6 @@ val ZhCnStrings = AppStrings(
     moodleUsernameLabel = "学号 / 用户名",
     moodlePasswordLabel = "密码",
     moodleAuthorizeSave = "验证并保存",
-    demoLabTitle = "演示数据与容错测试",
-    demoLabSubtitle = "重置单条示例待办或模拟断网错误，验证清单与勾选状态保留。",
-    demoResetBtn = "重置为 1 条示例待办",
-    demoErrorTestBtn = "模拟 Moodle 连接失败",
-    demoErrorToast = "已触发模拟失败：错误原因已显示，原清单完好保留",
     syncSuccessToast = { src, fetched, merged -> "$src 同步完成：获取 $fetched 项，合并 $merged 项" },
     syncFailedToast = { src, reason -> "$src 同步失败（已保留原清单）：$reason" },
     settingsTitle = "设置",
@@ -462,6 +504,27 @@ val ZhCnStrings = AppStrings(
     colorModeLight = "浅色（白）",
     colorModeDark = "深色（黑）",
     colorModeFollowSystem = "跟随系统",
+    colorPaletteSectionTitle = "按钮与组件配色",
+    colorPaletteSectionDesc = "仅更改按钮、开关、导航胶囊与选中标签的点缀色，不影响壁纸背景",
+    colorPaletteAcademicTitle = "学院蓝青",
+    colorPaletteAcademicDesc = "沉稳钴蓝与青碧，清晰利落",
+    colorPaletteMacaronTitle = "甜心马卡龙",
+    colorPaletteMacaronDesc = "草莓粉、开心果薄荷与杏仁奶糖按钮配色",
+    colorPaletteCustomTitle = "自定义按钮配色",
+    colorPaletteCustomDesc = "自由挑选色板、色相、明度或十六进制色号，专属你的按钮主色",
+    customColorQuickPresetsLabel = "精选快选色",
+    customColorHueLabel = "色相",
+    customColorBrightnessLabel = "明度",
+    customColorHexLabel = "十六进制色号 (#RRGGBB)",
+    customColorApplyBtn = "应用",
+    customColorPreviewBtn = "按钮预览",
+    semesterCoursesTitle = "本学期课程筛选",
+    semesterCoursesShortLabel = "本学期课程",
+    semesterCoursesEntryHint = "进入二级界面勾选本学期课程，隐藏其他学期任务",
+    semesterCoursesDesc = "勾选本学期正在上的课程；未勾选的其他学期课程将不会出现在待办与日历中",
+    semesterCoursesEmpty = "暂无课程记录，添加任务或同步 Moodle 后可在此勾选本学期课程。",
+    semesterCoursesSelectedSummary = { selected, total -> "已选 $selected / $total 门课程" },
+    semesterCoursesSelectAll = "全部显示",
     cornerRadiusTitle = "统一矩形圆角曲率",
     cornerRadiusDesc = "所有卡片、弹窗、按钮、输入框与标签共享同一圆角",
     cornerSharp = "微圆角",
@@ -541,9 +604,8 @@ val EnStrings = AppStrings(
     dueInMinutes = { m -> "In ${m}m" },
     dueInHours = { h -> "In ${h}h" },
     dueInDays = { d -> "In ${d}d" },
-    emptyTasksTitle = "No matching tasks",
-    emptyTasksBody = "Tap + to add a task, sign in to Moodle in Settings, or load the sample task.",
-    loadDemoDataAction = "Load Sample Task",
+    emptyTasksTitle = "No tasks yet",
+    emptyTasksBody = "Tap + to add a task, or sign in to Moodle in Settings.",
     calendarTitle = "Course Calendar",
     calendarSubtitle = "Tap any day or week to see teacher uploads and due homework",
     calendarDayMode = "Day",
@@ -567,7 +629,23 @@ val EnStrings = AppStrings(
     deleteTask = "Delete Task",
     markComplete = "Mark as Completed",
     markIncomplete = "Mark as Active",
-    linkOpenHint = "Demo links will attempt to open in your device browser.",
+    linkOpenHint = "Unable to open this link in your device browser.",
+    alarmReminderTitle = "Phone Clock Alarm Reminder",
+    alarmReminderPendingHint = "Due date is pending. Set a specific due date to schedule an alarm in your Clock app.",
+    alarmPresetLabel = { mins ->
+        when {
+            mins >= 1440 -> "${mins / 1440}d before"
+            mins >= 60 && mins % 60 == 0 -> "${mins / 60}h before"
+            else -> "${mins}m before"
+        }
+    },
+    alarmCustomChip = "Custom",
+    alarmCustomMinutesLabel = "Minutes before due (e.g. 45)",
+    alarmScheduledPreview = { time -> "Alarm rings at: $time" },
+    alarmPastWarning = "This reminder time is in the past. Choose a shorter lead time or adjust in Clock.",
+    alarmSetClockBtn = "Set Alarm in Clock App",
+    alarmClockUnavailableHint = "No Clock app found on this device to create an alarm.",
+    alarmSetSuccessHint = { time -> "Opened Clock app to set $time alarm" },
     addManualTaskTitle = "New Personal Task",
     editManualTaskTitle = "Edit Task",
     taskTitleLabel = "What needs to be done",
@@ -618,11 +696,6 @@ val EnStrings = AppStrings(
     moodleUsernameLabel = "Student ID / Username",
     moodlePasswordLabel = "Password",
     moodleAuthorizeSave = "Verify & Save",
-    demoLabTitle = "Sample Data & Resilience Test",
-    demoLabSubtitle = "Reset to 1 sample task or simulate a Moodle outage while preserving data.",
-    demoResetBtn = "Reset to 1 Sample Task",
-    demoErrorTestBtn = "Simulate Moodle Failure",
-    demoErrorToast = "Simulated error triggered; previous checklist preserved",
     syncSuccessToast = { src, fetched, merged -> "$src synced: $fetched items, $merged merged" },
     syncFailedToast = { src, reason -> "$src sync failed (list preserved): $reason" },
     settingsTitle = "Settings",
@@ -654,6 +727,27 @@ val EnStrings = AppStrings(
     colorModeLight = "Light (White)",
     colorModeDark = "Dark (Black)",
     colorModeFollowSystem = "Follow System",
+    colorPaletteSectionTitle = "Button & Control Palette",
+    colorPaletteSectionDesc = "Changes accent colors for buttons, switches, chips, and tabs without altering wallpaper",
+    colorPaletteAcademicTitle = "Academic Indigo",
+    colorPaletteAcademicDesc = "Crisp cobalt blue and teal accents",
+    colorPaletteMacaronTitle = "Macaron Pastel",
+    colorPaletteMacaronDesc = "Strawberry rose, pistachio mint & apricot buttons",
+    colorPaletteCustomTitle = "Custom Button Color",
+    colorPaletteCustomDesc = "Pick a swatch, dial hue & brightness, or enter any #RRGGBB hex",
+    customColorQuickPresetsLabel = "Quick Swatches",
+    customColorHueLabel = "Hue",
+    customColorBrightnessLabel = "Brightness",
+    customColorHexLabel = "Hex Color (#RRGGBB)",
+    customColorApplyBtn = "Apply",
+    customColorPreviewBtn = "Button Preview",
+    semesterCoursesTitle = "Current Semester Courses",
+    semesterCoursesShortLabel = "Courses",
+    semesterCoursesEntryHint = "Choose courses for this semester & hide other terms",
+    semesterCoursesDesc = "Select courses for this semester; unchecked courses from other semesters stay hidden from tasks & calendar",
+    semesterCoursesEmpty = "No courses found yet. Sync Moodle or add tasks with a course to filter by semester.",
+    semesterCoursesSelectedSummary = { selected, total -> "$selected / $total selected" },
+    semesterCoursesSelectAll = "Show All",
     cornerRadiusTitle = "Uniform Corner Curvature",
     cornerRadiusDesc = "Applies the exact same corner radius to all cards, dialogs, pills, and buttons",
     cornerSharp = "Crisp",

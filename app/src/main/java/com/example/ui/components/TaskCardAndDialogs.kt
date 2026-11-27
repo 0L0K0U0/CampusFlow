@@ -35,9 +35,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.AlarmAdd
 import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
@@ -92,6 +95,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -101,6 +105,7 @@ import com.example.data.model.TaskSource
 import com.example.data.model.TaskUrgency
 import com.example.data.model.TodoTaskEntity
 import com.example.data.model.UiStyle
+import com.example.domain.ClockAlarmHelper
 import com.example.domain.TaskFilterSorter
 import com.example.domain.courseDisplayLabel
 import com.example.ui.i18n.AppStrings
@@ -156,36 +161,42 @@ fun TaskItemCard(
     LaunchedEffect(task.isCompleted) {
         if (task.isCompleted && !prevCompleted) {
             celebrationHalo.snapTo(0f)
-            cardPulse.snapTo(0.965f)
+            cardPulse.snapTo(0.975f)
             cardPulse.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
             )
-            celebrationHalo.animateTo(1f, animationSpec = tween(durationMillis = 460))
+            celebrationHalo.animateTo(1f, animationSpec = tween(durationMillis = 360))
         }
         prevCompleted = task.isCompleted
     }
 
     val cardAlpha by animateFloatAsState(
         targetValue = if (task.isCompleted) 0.72f else 1f,
-        animationSpec = tween(durationMillis = 280),
+        animationSpec = tween(durationMillis = 200),
         label = "cardAlpha"
     )
     val checkScale by animateFloatAsState(
-        targetValue = if (task.isCompleted) 1.05f else 0.92f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        targetValue = if (task.isCompleted) 1.04f else 0.94f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "checkScale"
     )
     val successTint = if (visual.isDark) SuccessGreenDark else SuccessGreenLight
     val checkBg by animateColorAsState(
         targetValue = if (task.isCompleted) successTint else Color.Transparent,
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = tween(durationMillis = 180),
         label = "checkBg"
     )
     val titleColor by animateColorAsState(
         targetValue = if (task.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-        animationSpec = tween(durationMillis = 240),
+        animationSpec = tween(durationMillis = 180),
         label = "titleColor"
+    )
+    val showUrgencyBar = accentColor != null && !task.isCompleted
+    val barAlpha by animateFloatAsState(
+        targetValue = if (showUrgencyBar) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "urgencyBarAlpha"
     )
 
     AdaptiveSurfaceCard(
@@ -209,19 +220,15 @@ fun TaskItemCard(
                 ),
             verticalAlignment = Alignment.Top
         ) {
-            // Left urgency indicator bar
-            AnimatedVisibility(
-                visible = accentColor != null && !task.isCompleted,
-                enter = fadeIn(tween(200)),
-                exit = fadeOut(tween(180))
-            ) {
+            if (accentColor != null) {
                 Box(
                     modifier = Modifier
                         .padding(top = 6.dp, end = 6.dp)
                         .width(4.dp)
                         .height(if (compactMode) 34.dp else 44.dp)
+                        .graphicsLayer { alpha = barAlpha }
                         .clip(cornerShape)
-                        .background(accentColor ?: Color.Transparent)
+                        .background(accentColor)
                 )
             }
 
@@ -587,6 +594,9 @@ fun TaskSourceDetailSheet(
                 }
             }
 
+            // Phone Clock App Alarm Reminder
+            ClockAlarmReminderSection(task = task)
+
             HorizontalDivider()
 
             Row(
@@ -627,6 +637,181 @@ fun TaskSourceDetailSheet(
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
                     Icon(Icons.Default.Delete, contentDescription = strings.deleteTask, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ClockAlarmReminderSection(task: TodoTaskEntity) {
+    val strings = LocalAppStrings.current
+    val visual = LocalCampusVisualConfig.current
+    val context = LocalContext.current
+
+    val initialLead = remember(task.id, task.dueEpochMillis) {
+        val due = task.dueEpochMillis
+        val now = System.currentTimeMillis()
+        when {
+            due == null -> 60
+            due - 60 * 60_000L > now -> 60
+            due - 30 * 60_000L > now -> 30
+            else -> 15
+        }
+    }
+    var selectedLeadMinutes by remember(task.id) { mutableStateOf(initialLead) }
+    var useCustomLead by remember(task.id) { mutableStateOf(false) }
+    var customMinutesText by remember(task.id) { mutableStateOf("45") }
+
+    val effectiveLeadMinutes = if (useCustomLead) {
+        customMinutesText.toIntOrNull()?.coerceIn(1, 7 * 24 * 60)
+    } else {
+        selectedLeadMinutes
+    }
+
+    val schedule = remember(task.dueEpochMillis, task.isDatePending, effectiveLeadMinutes) {
+        effectiveLeadMinutes?.let { mins ->
+            ClockAlarmHelper.computeAlarmSchedule(task, mins)
+        }
+    }
+
+    AdaptiveSurfaceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("clock_alarm_section"),
+        shape = visual.cornerShape
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Alarm,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = strings.alarmReminderTitle,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            if (task.isDatePending || task.dueEpochMillis == null) {
+                Text(
+                    text = strings.alarmReminderPendingHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ClockAlarmHelper.PRESET_LEAD_MINUTES.forEach { mins ->
+                        val isSelected = !useCustomLead && selectedLeadMinutes == mins
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                useCustomLead = false
+                                selectedLeadMinutes = mins
+                            },
+                            colors = adaptiveFilterChipColors(),
+                            border = adaptiveFilterChipBorder(isSelected),
+                            label = { Text(strings.alarmPresetLabel(mins)) },
+                            modifier = Modifier.testTag("alarm_preset_$mins")
+                        )
+                    }
+                    FilterChip(
+                        selected = useCustomLead,
+                        onClick = { useCustomLead = true },
+                        colors = adaptiveFilterChipColors(),
+                        border = adaptiveFilterChipBorder(useCustomLead),
+                        label = { Text(strings.alarmCustomChip) },
+                        modifier = Modifier.testTag("alarm_preset_custom")
+                    )
+                }
+
+                if (useCustomLead) {
+                    OutlinedTextField(
+                        value = customMinutesText,
+                        onValueChange = { raw ->
+                            customMinutesText = raw.filter { it.isDigit() }.take(4)
+                        },
+                        label = { Text(strings.alarmCustomMinutesLabel) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = visual.cornerShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("alarm_custom_minutes_input")
+                    )
+                }
+
+                if (schedule != null) {
+                    val formattedAlarmTime = DateTimeFormatterUtil.formatDueDateTime(
+                        epochMillis = schedule.alarmEpochMillis,
+                        isDatePending = false,
+                        strings = strings
+                    )
+                    Text(
+                        text = strings.alarmScheduledPreview(formattedAlarmTime),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (schedule.isInPast) {
+                            if (visual.isDark) UrgencyOverdueDark else UrgencyOverdueLight
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        modifier = Modifier.testTag("alarm_scheduled_preview")
+                    )
+                    if (schedule.isInPast) {
+                        Text(
+                            text = strings.alarmPastWarning,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (visual.isDark) UrgencyOverdueDark else UrgencyOverdueLight
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val mins = effectiveLeadMinutes ?: return@OutlinedButton
+                        val computed = ClockAlarmHelper.computeAlarmSchedule(task, mins) ?: return@OutlinedButton
+                        val formatted = DateTimeFormatterUtil.formatDueDateTime(
+                            epochMillis = computed.alarmEpochMillis,
+                            isDatePending = false,
+                            strings = strings
+                        )
+                        val launched = ClockAlarmHelper.launchClockAlarm(context, task, mins)
+                        Toast.makeText(
+                            context,
+                            if (launched) strings.alarmSetSuccessHint(formatted) else strings.alarmClockUnavailableHint,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    enabled = effectiveLeadMinutes != null && schedule != null,
+                    shape = visual.cornerShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("set_clock_alarm_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AlarmAdd,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(strings.alarmSetClockBtn)
                 }
             }
         }

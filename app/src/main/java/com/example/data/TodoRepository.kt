@@ -8,6 +8,7 @@ import com.example.data.local.UserSettings
 import com.example.data.model.AppLanguage
 import com.example.data.model.BackgroundPreset
 import com.example.data.model.ColorMode
+import com.example.data.model.ColorPalette
 import com.example.data.model.CourseMaterialEntity
 import com.example.data.model.SourceSyncStatus
 import com.example.data.model.TaskCategory
@@ -28,15 +29,14 @@ class TodoRepository(
     val allTasks: Flow<List<TodoTaskEntity>> = todoDao.observeAllTasks()
     val allMaterials: Flow<List<CourseMaterialEntity>> = materialDao.observeAllMaterials()
     val userSettings: Flow<UserSettings> = prefs.userSettings
+    val knownMoodleCourses: Flow<Set<String>> = prefs.knownMoodleCourses
     val moodleConfig: Flow<MoodleConfig> = prefs.moodleConfig
     val moodleSyncStatus: Flow<SourceSyncStatus> = prefs.moodleSyncStatus
 
-    suspend fun ensureInitialDemoData() {
-        syncEngine.seedDemoData(forceReset = false)
-    }
-
-    suspend fun resetDemoData() {
-        syncEngine.seedDemoData(forceReset = true)
+    suspend fun purgeLegacyDemoData() {
+        todoDao.deleteDemoTasks()
+        materialDao.deleteDemoMaterials()
+        prefs.clearLegacyDemoStateIfUnconfigured()
     }
 
     suspend fun toggleTaskCompletion(taskId: String, completed: Boolean) {
@@ -108,14 +108,15 @@ class TodoRepository(
 
     suspend fun syncAll(): Result<MergeSyncStats>? = syncEngine.syncAllConfigured()
 
-    suspend fun simulateConnectionError(source: TaskSource, reason: String) =
-        syncEngine.simulateConnectionError(source, reason)
-
     suspend fun setLanguage(language: AppLanguage) = prefs.setLanguage(language)
 
     suspend fun setUiStyle(style: UiStyle) = prefs.setUiStyle(style)
 
     suspend fun setColorMode(mode: ColorMode) = prefs.setColorMode(mode)
+
+    suspend fun setColorPalette(palette: ColorPalette) = prefs.setColorPalette(palette)
+
+    suspend fun setCustomButtonColor(argb: Long) = prefs.setCustomButtonColor(argb)
 
     suspend fun setGlassAutoAdjust(auto: Boolean) = prefs.setGlassAutoAdjust(auto)
 
@@ -142,6 +143,11 @@ class TodoRepository(
     suspend fun setDueSoonHours(hours: Int) = prefs.setDueSoonHours(hours)
 
     suspend fun setHideCompletedTasks(hide: Boolean) = prefs.setHideCompletedTasks(hide)
+
+    suspend fun setCourseVisibleInSemester(courseLabel: String, visible: Boolean) =
+        prefs.setCourseVisibleInSemester(courseLabel, visible)
+
+    suspend fun showAllSemesterCourses() = prefs.showAllSemesterCourses()
 
     private fun extractOptionalCourseCode(raw: String?): String? {
         if (raw.isNullOrBlank()) return null

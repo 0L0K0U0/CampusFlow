@@ -6,10 +6,11 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,11 +32,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -51,7 +55,6 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.RoundedCorner
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
@@ -63,6 +66,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -85,28 +89,46 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.ColorUtils
 import com.example.data.model.AppLanguage
 import com.example.data.model.BackgroundPreset
 import com.example.data.model.ColorMode
+import com.example.data.model.ColorPalette
 import com.example.data.model.SyncState
 import com.example.data.model.UiStyle
 import com.example.ui.i18n.DateTimeFormatterUtil
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.AdaptiveSurfaceCard
+import com.example.ui.theme.AmberTertiaryDark
+import com.example.ui.theme.AmberTertiaryLight
+import com.example.ui.theme.IndigoPrimaryDark
+import com.example.ui.theme.IndigoPrimaryLight
 import com.example.ui.theme.LocalCampusVisualConfig
+import com.example.ui.theme.MacaronPrimaryDark
+import com.example.ui.theme.MacaronPrimaryLight
+import com.example.ui.theme.MacaronSecondaryDark
+import com.example.ui.theme.MacaronSecondaryLight
+import com.example.ui.theme.MacaronTertiaryDark
+import com.example.ui.theme.MacaronTertiaryLight
 import com.example.ui.theme.MoodleOrange
 import com.example.ui.theme.ObserveLazyListScrollCollapse
 import com.example.ui.theme.SuccessGreenDark
 import com.example.ui.theme.SuccessGreenLight
+import com.example.ui.theme.TealSecondaryDark
+import com.example.ui.theme.TealSecondaryLight
 import com.example.ui.theme.UrgencyOverdueDark
 import com.example.ui.theme.UrgencyOverdueLight
 import com.example.ui.theme.adaptiveDialogContainerColor
 import com.example.ui.theme.adaptiveFilterChipBorder
 import com.example.ui.theme.adaptiveFilterChipColors
+import com.example.ui.theme.customPalettePreviewSwatches
 import com.example.ui.theme.presetPaletteFor
 import com.example.ui.viewmodel.MainUiState
 import kotlinx.coroutines.delay
@@ -127,6 +149,9 @@ fun SettingsScreen(
     onClearCustomBackground: () -> Unit,
     onChangeBackgroundDim: (Float) -> Unit,
     onSelectColorMode: (ColorMode) -> Unit,
+    onSelectColorPalette: (ColorPalette) -> Unit,
+    onSelectCustomButtonColor: (Long) -> Unit,
+    onOpenSemesterCourses: () -> Unit,
     onSelectDueSoonHours: (Int) -> Unit,
     onToggleHideCompleted: (Boolean) -> Unit,
     onToggleCompactMode: (Boolean) -> Unit,
@@ -136,8 +161,6 @@ fun SettingsScreen(
     onOpenMoodleLogin: () -> Unit,
     onSyncMoodle: () -> Unit,
     onDisconnectMoodle: () -> Unit,
-    onResetDemoData: () -> Unit,
-    onSimulateMoodleError: () -> Unit,
     onClearCompletedTasks: () -> Unit,
     onOpenGuide: () -> Unit,
     scrollToSyncSignal: Boolean = false,
@@ -342,7 +365,6 @@ fun SettingsScreen(
                                 Button(
                                     onClick = onOpenMoodleLogin,
                                     shape = visual.cornerShape,
-                                    colors = ButtonDefaults.buttonColors(containerColor = MoodleOrange),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("sync_moodle_card_primary_btn")
@@ -494,7 +516,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 1. Language Selection (Follow System + 8 Common Languages)
+            // 2. Language Selection (Follow System + 8 Common Languages)
             item(key = "language_section") {
                 SettingsEntranceItem(index = 1) {
                     AdaptiveSurfaceCard(modifier = Modifier.fillMaxWidth()) {
@@ -540,6 +562,84 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2.5 Current Semester Course Selection Entry -> Secondary Screen
+            item(key = "semester_courses_section") {
+                SettingsEntranceItem(index = 2) {
+                    val allCourses = uiState.allCoursesForSelection
+                    val hidden = uiState.settings.hiddenCourses
+                    val selectedCount = allCourses.count { c ->
+                        hidden.none { it.equals(c, ignoreCase = true) }
+                    }
+                    AdaptiveSurfaceCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_semester_courses_card"),
+                        onClick = onOpenSemesterCourses
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = visual.cornerShape,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(8.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = strings.semesterCoursesTitle,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (allCourses.isNotEmpty()) {
+                                        Surface(
+                                            shape = visual.cornerShape,
+                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                                        ) {
+                                            Text(
+                                                text = "$selectedCount / ${allCourses.size}",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = strings.semesterCoursesEntryHint,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = strings.semesterCoursesTitle,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -976,6 +1076,87 @@ fun SettingsScreen(
                 }
             }
 
+            // 4.5 Button & Control Accent Palette (Academic vs Macaron)
+            item(key = "color_palette_section") {
+                SettingsEntranceItem(index = 3) {
+                    AdaptiveSurfaceCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("color_palette_card")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            SectionHeader(
+                                icon = Icons.Default.ColorLens,
+                                title = strings.colorPaletteSectionTitle
+                            )
+                            Text(
+                                text = strings.colorPaletteSectionDesc,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                PaletteAccentOptionCard(
+                                    title = strings.colorPaletteAcademicTitle,
+                                    description = strings.colorPaletteAcademicDesc,
+                                    swatches = if (visual.isDark) {
+                                        listOf(IndigoPrimaryDark, TealSecondaryDark, AmberTertiaryDark)
+                                    } else {
+                                        listOf(IndigoPrimaryLight, TealSecondaryLight, AmberTertiaryLight)
+                                    },
+                                    selected = uiState.settings.colorPalette == ColorPalette.ACADEMIC,
+                                    onClick = { onSelectColorPalette(ColorPalette.ACADEMIC) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("palette_option_academic")
+                                )
+                                PaletteAccentOptionCard(
+                                    title = strings.colorPaletteMacaronTitle,
+                                    description = strings.colorPaletteMacaronDesc,
+                                    swatches = if (visual.isDark) {
+                                        listOf(MacaronPrimaryDark, MacaronSecondaryDark, MacaronTertiaryDark)
+                                    } else {
+                                        listOf(MacaronPrimaryLight, MacaronSecondaryLight, MacaronTertiaryLight)
+                                    },
+                                    selected = uiState.settings.colorPalette == ColorPalette.MACARON,
+                                    onClick = { onSelectColorPalette(ColorPalette.MACARON) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("palette_option_macaron")
+                                )
+                            }
+                            PaletteAccentOptionCard(
+                                title = strings.colorPaletteCustomTitle,
+                                description = strings.colorPaletteCustomDesc,
+                                swatches = customPalettePreviewSwatches(
+                                    seedArgb = uiState.settings.customButtonColorArgb,
+                                    isDark = visual.isDark
+                                ),
+                                selected = uiState.settings.colorPalette == ColorPalette.CUSTOM,
+                                onClick = { onSelectColorPalette(ColorPalette.CUSTOM) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("palette_option_custom")
+                            )
+
+                            AnimatedVisibility(visible = uiState.settings.colorPalette == ColorPalette.CUSTOM) {
+                                CustomButtonColorEditor(
+                                    currentArgb = uiState.settings.customButtonColorArgb,
+                                    onSelectColorArgb = onSelectCustomButtonColor
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // 4. Checklist & Urgency Rules
             item(key = "checklist_section") {
                 SettingsEntranceItem(index = 4) {
@@ -1110,61 +1291,9 @@ fun SettingsScreen(
                 }
             }
 
-            // 5. Demo Data & Resilience Test Lab
-            item(key = "demo_lab_section") {
-                SettingsEntranceItem(index = 5) {
-                    AdaptiveSurfaceCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            SectionHeader(icon = Icons.Default.Science, title = strings.demoLabTitle)
-                            Text(
-                                text = strings.demoLabSubtitle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = onResetDemoData,
-                                    shape = visual.cornerShape,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("demo_reset_btn")
-                                ) {
-                                    Text(
-                                        text = strings.demoResetBtn,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                OutlinedButton(
-                                    onClick = onSimulateMoodleError,
-                                    shape = visual.cornerShape,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("demo_error_btn")
-                                ) {
-                                    Text(
-                                        text = strings.demoErrorTestBtn,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 6. Data Management & About
+            // 5. Data Management & About
             item(key = "data_section") {
-                SettingsEntranceItem(index = 6) {
+                SettingsEntranceItem(index = 5) {
                     AdaptiveSurfaceCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier
@@ -1278,13 +1407,13 @@ private fun SettingsEntranceItem(
     val progress = remember { Animatable(if (hasAnimated) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (!hasAnimated) {
-            val delayMs = (index.coerceAtMost(6) * 35L)
+            val delayMs = (index.coerceAtMost(3) * 20L)
             if (delayMs > 0L) delay(delayMs)
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = Spring.StiffnessMediumLow
+                animationSpec = tween(
+                    durationMillis = 200,
+                    easing = FastOutSlowInEasing
                 )
             )
             hasAnimated = true
@@ -1294,7 +1423,7 @@ private fun SettingsEntranceItem(
         modifier = Modifier.graphicsLayer {
             val v = progress.value
             alpha = v.coerceIn(0f, 1f)
-            translationY = (1f - v) * 20.dp.toPx()
+            translationY = (1f - v) * 14.dp.toPx()
         }
     ) {
         content()
@@ -1511,3 +1640,317 @@ private fun LanguageGridPill(
         }
     }
 }
+
+@Composable
+private fun PaletteAccentOptionCard(
+    title: String,
+    description: String,
+    swatches: List<Color>,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val visual = LocalCampusVisualConfig.current
+    val primary = swatches.getOrElse(0) { MaterialTheme.colorScheme.primary }
+    val secondary = swatches.getOrElse(1) { MaterialTheme.colorScheme.secondary }
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .semantics { this.selected = selected },
+        shape = visual.cornerShape,
+        color = if (selected) {
+            primary.copy(alpha = if (visual.isDark) 0.22f else 0.12f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+        },
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    swatches.forEach { c ->
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(c)
+                        )
+                    }
+                }
+                Surface(
+                    shape = visual.cornerShape,
+                    color = primary,
+                    modifier = Modifier.height(20.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(18.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(secondary.copy(alpha = 0.85f))
+                        )
+                    }
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = if (selected) primary else MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CustomButtonColorEditor(
+    currentArgb: Long,
+    onSelectColorArgb: (Long) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val visual = LocalCampusVisualConfig.current
+
+    val presetColors = remember {
+        listOf(
+            0xFF6366F1L, // Electric Indigo
+            0xFFEC4899L, // Strawberry Rose
+            0xFF10B981L, // Emerald Mint
+            0xFFF59E0BL, // Warm Amber
+            0xFF0EA5E9L, // Sky Cyan
+            0xFF8B5CF6L, // Lavender Violet
+            0xFFEF4444L, // Coral Red
+            0xFF14B8A6L, // Teal Jade
+            0xFFF97316L, // Tangerine
+            0xFF334155L  // Slate Charcoal
+        )
+    }
+
+    val initialHsl = remember(currentArgb) {
+        FloatArray(3).also { ColorUtils.colorToHSL(currentArgb.toInt(), it) }
+    }
+    var hue by remember { mutableStateOf(initialHsl[0]) }
+    var saturation by remember { mutableStateOf(initialHsl[1].coerceAtLeast(0.45f)) }
+    var lightness by remember { mutableStateOf(initialHsl[2].coerceIn(0.26f, 0.72f)) }
+    var hexInput by remember {
+        mutableStateOf("#%06X".format(currentArgb and 0xFFFFFFL))
+    }
+
+    LaunchedEffect(currentArgb) {
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(currentArgb.toInt(), hsl)
+        hue = hsl[0]
+        if (hsl[1] > 0.05f) saturation = hsl[1]
+        lightness = hsl[2].coerceIn(0.26f, 0.72f)
+        hexInput = "#%06X".format(currentArgb and 0xFFFFFFL)
+    }
+
+    val parsedHexArgb: Long? = remember(hexInput) {
+        val cleaned = hexInput.trim().removePrefix("#")
+        if (cleaned.length == 6 && cleaned.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) {
+            0xFF000000L or cleaned.toLong(16)
+        } else {
+            null
+        }
+    }
+
+    Surface(
+        shape = visual.cornerShape,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("custom_color_editor")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = strings.customColorQuickPresetsLabel,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Button(
+                    onClick = {},
+                    shape = visual.cornerShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.testTag("custom_color_preview_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Palette,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = strings.customColorPreviewBtn,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                presetColors.forEachIndexed { index, argb ->
+                    val swatchColor = Color(argb.toInt())
+                    val isSelected = (currentArgb and 0xFFFFFFL) == (argb and 0xFFFFFFL)
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable { onSelectColorArgb(argb) }
+                            .testTag("custom_color_swatch_$index"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(swatchColor)
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.border(2.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                    } else {
+                                        Modifier.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.customColorHueLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${hue.roundToInt()}°",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = hue,
+                    onValueChange = { newHue ->
+                        hue = newHue
+                        val colorInt = ColorUtils.HSLToColor(floatArrayOf(newHue, saturation.coerceAtLeast(0.45f), lightness))
+                        onSelectColorArgb((colorInt.toLong() and 0xFFFFFFL) or 0xFF000000L)
+                    },
+                    valueRange = 0f..360f,
+                    modifier = Modifier.testTag("custom_color_hue_slider")
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.customColorBrightnessLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${(lightness * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = lightness,
+                    onValueChange = { newLight ->
+                        lightness = newLight
+                        val colorInt = ColorUtils.HSLToColor(floatArrayOf(hue, saturation.coerceAtLeast(0.45f), newLight))
+                        onSelectColorArgb((colorInt.toLong() and 0xFFFFFFL) or 0xFF000000L)
+                    },
+                    valueRange = 0.26f..0.72f,
+                    modifier = Modifier.testTag("custom_color_lightness_slider")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = hexInput,
+                    onValueChange = { input ->
+                        if (input.length <= 7) {
+                            hexInput = input.uppercase()
+                        }
+                    },
+                    label = { Text(strings.customColorHexLabel) },
+                    singleLine = true,
+                    shape = visual.cornerShape,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("custom_color_hex_input")
+                )
+                Button(
+                    onClick = {
+                        parsedHexArgb?.let { onSelectColorArgb(it) }
+                    },
+                    enabled = parsedHexArgb != null,
+                    shape = visual.cornerShape,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("custom_color_apply_btn")
+                ) {
+                    Text(strings.customColorApplyBtn)
+                }
+            }
+        }
+    }
+}
+

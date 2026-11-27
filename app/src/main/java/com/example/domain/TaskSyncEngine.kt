@@ -5,7 +5,6 @@ import com.example.data.local.PreferencesRepository
 import com.example.data.local.TodoDao
 import com.example.data.model.CourseMaterialEntity
 import com.example.data.model.SyncState
-import com.example.data.model.TaskCategory
 import com.example.data.model.TaskSource
 import com.example.data.model.TodoTaskEntity
 import com.example.data.remote.MoodleApiClient
@@ -39,6 +38,9 @@ class TaskSyncEngine(
         return result.fold(
             onSuccess = { fetched ->
                 prefs.saveMoodleConfig(config.baseUrl, config.token, fetched.accountLabel)
+                if (fetched.courses.isNotEmpty()) {
+                    prefs.saveKnownMoodleCourses(fetched.courses.toSet())
+                }
                 val stats = mergeAndPersist(fetched.tasks, TaskSource.MOODLE)
                 materialDao?.replaceSyncedMaterials(fetched.materials)
                 prefs.updateMoodleSyncStatus(
@@ -207,96 +209,9 @@ class TaskSyncEngine(
             .toSet()
     }
 
-    // --- Demo & Evaluation Helpers ---
-
-    suspend fun seedDemoData(forceReset: Boolean = false) {
-        val existingTasks = todoDao.getAllTasksOnce()
-        val hasSeededFlag = prefs.userSettings.first().hasSeededDemo
-        if (!forceReset && (hasSeededFlag || existingTasks.isNotEmpty())) {
-            // Also trim legacy pre-refactor demo items if user only had old untouched demo items
-            if (!forceReset && existingTasks.size > 1 && existingTasks.all { it.id.startsWith("demo_") }) {
-                todoDao.clearAll()
-                materialDao?.clearAll()
-            } else {
-                return
-            }
-        }
-        if (forceReset) {
-            todoDao.clearAll()
-            materialDao?.clearAll()
-        }
-        val now = System.currentTimeMillis()
-        val demoTasks = DemoDataFactory.createInitialDemoTasks(now)
-        val demoMaterials = DemoDataFactory.createInitialDemoMaterials(now)
-        todoDao.upsertAll(demoTasks)
-        materialDao?.upsertAll(demoMaterials)
-        prefs.updateMoodleSyncStatus(
-            state = SyncState.SUCCESS,
-            lastSyncMillis = now - TimeUnit.MINUTES.toMillis(18),
-            syncedCount = demoTasks.size,
-            mergedCount = 0,
-            errorMessage = null
-        )
-        prefs.markDemoSeeded()
-    }
-
     suspend fun simulateConnectionError(source: TaskSource, reason: String) {
         if (source == TaskSource.MOODLE) {
             prefs.updateMoodleSyncStatus(state = SyncState.ERROR, errorMessage = reason)
         }
-    }
-}
-
-object DemoDataFactory {
-    /**
-     * Keep exactly 1 sample demo todo task on initial launch/reset.
-     */
-    fun createInitialDemoTasks(nowMillis: Long = System.currentTimeMillis()): List<TodoTaskEntity> {
-        val h = TimeUnit.HOURS.toMillis(1)
-        val d = TimeUnit.DAYS.toMillis(1)
-        return listOf(
-            TodoTaskEntity(
-                id = "demo_moodle_1",
-                title = "Linear Algebra Problem Set 5",
-                category = TaskCategory.ASSIGNMENT,
-                courseName = "MATH 202 · Linear Algebra",
-                courseCode = "MATH 202",
-                dueEpochMillis = nowMillis + 6 * h,
-                isDatePending = false,
-                isCompleted = false,
-                hasMoodleSource = true,
-                moodleEventId = "demo_ev_math202_ps5",
-                moodleUrl = "https://moodle.example.edu/mod/assign/view.php?id=2041",
-                moodleModuleType = "assign",
-                notes = "Upload PDF solution with MATLAB verification scripts.",
-                dedupKey = "math202_linearalgebraproblemset5",
-                createdAtMillis = nowMillis - 2 * d
-            )
-        )
-    }
-
-    /**
-     * Sample teacher-uploaded course material so Calendar immediately shows how uploads appear.
-     */
-    fun createInitialDemoMaterials(nowMillis: Long = System.currentTimeMillis()): List<CourseMaterialEntity> {
-        val h = TimeUnit.HOURS.toMillis(1)
-        return listOf(
-            CourseMaterialEntity(
-                id = "demo_material_1",
-                title = "Week 11 Lecture Slides · Eigenvalues & SVD.pdf",
-                courseName = "MATH 202 · Linear Algebra",
-                courseCode = "MATH 202",
-                sectionName = "Week 11",
-                moduleType = "resource",
-                fileName = "Week11_Eigenvalues_SVD.pdf",
-                fileSizeBytes = 2_450_000L,
-                mimeType = "application/pdf",
-                url = "https://moodle.example.edu/mod/resource/view.php?id=2040",
-                summary = "Lecture slides & practice matrix decomposition examples uploaded by instructor.",
-                uploadedAtMillis = nowMillis - 2 * h,
-                isDemo = true,
-                createdAtMillis = nowMillis - 2 * h
-            )
-        )
     }
 }

@@ -38,6 +38,12 @@ enum class ColorMode {
     FOLLOW_SYSTEM
 }
 
+enum class ColorPalette {
+    ACADEMIC,
+    MACARON,
+    CUSTOM
+}
+
 enum class BackgroundPreset {
     AURORA,
     SUNSET,

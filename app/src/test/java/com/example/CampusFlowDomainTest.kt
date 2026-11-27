@@ -15,7 +15,6 @@ import com.example.data.remote.MoodleModuleContentDto
 import com.example.data.remote.MoodleModuleDateDto
 import com.example.domain.CalendarHelper
 import com.example.domain.CalendarSelectionMode
-import com.example.domain.DemoDataFactory
 import com.example.domain.TaskFilterSorter
 import com.example.domain.TaskFilterState
 import com.example.ui.i18n.EffectiveLanguage
@@ -49,20 +48,6 @@ class CampusFlowDomainTest {
             TaskCategory.OTHER,
             MoodleApiClient.classifyMoodleCategory("forum", "Course Feedback Survey", null)
         )
-    }
-
-    @Test
-    fun `demo data starts with strictly one fake todo task and one sample material`() {
-        val now = 1_795_500_000_000L
-        val tasks = DemoDataFactory.createInitialDemoTasks(now)
-        val materials = DemoDataFactory.createInitialDemoMaterials(now)
-
-        assertEquals(1, tasks.size)
-        assertEquals("demo_moodle_1", tasks.first().id)
-        assertTrue(tasks.first().hasMoodleSource)
-        assertEquals(1, materials.size)
-        assertEquals("demo_material_1", materials.first().id)
-        assertTrue(materials.first().isDemo)
     }
 
     @Test
@@ -435,5 +420,70 @@ class CampusFlowDomainTest {
         )
         assertNull(MoodleApiClient.extractCmIdFromUrl("https://moodle.uni.edu/my/"))
         assertNull(MoodleApiClient.extractCmIdFromUrl(null))
+    }
+
+    @Test
+    fun `semester course filter hides uncompleted tasks and materials from other semesters`() {
+        val now = 1_795_500_000_000L
+        val currentSemTask = TodoTaskEntity(
+            id = "t_cur",
+            title = "CS 301 Project",
+            category = TaskCategory.ASSIGNMENT,
+            courseName = "CS 301 · Data Structures",
+            courseCode = "CS 301",
+            dueEpochMillis = now + TimeUnit.DAYS.toMillis(2),
+            isCompleted = false,
+            hasMoodleSource = true
+        )
+        val oldSemUncompletedTask = TodoTaskEntity(
+            id = "t_old",
+            title = "HIST 101 Final Essay (Old Sem)",
+            category = TaskCategory.ASSIGNMENT,
+            courseName = "HIST 101 · World History",
+            courseCode = "HIST 101",
+            dueEpochMillis = now - TimeUnit.DAYS.toMillis(120),
+            isCompleted = false,
+            hasMoodleSource = true
+        )
+        val noCourseManualTask = TodoTaskEntity(
+            id = "t_manual",
+            title = "Pick up campus ID card",
+            category = TaskCategory.OTHER,
+            courseName = null,
+            courseCode = null,
+            dueEpochMillis = null,
+            isDatePending = true,
+            hasManualSource = true
+        )
+
+        val hidden = setOf("hist 101 · world history")
+        val filtered = TaskFilterSorter.filterAndSort(
+            tasks = listOf(currentSemTask, oldSemUncompletedTask, noCourseManualTask),
+            filter = TaskFilterState(),
+            nowMillis = now,
+            hiddenCourses = hidden
+        )
+        assertEquals(listOf("t_cur", "t_manual"), filtered.map { it.id })
+
+        val matCurrent = CourseMaterialEntity(
+            id = "m_cur",
+            title = "Week 3 Slides.pdf",
+            courseName = "CS 301 · Data Structures",
+            courseCode = "CS 301",
+            sectionName = "Week 3",
+            moduleType = "resource",
+            uploadedAtMillis = now
+        )
+        val matOld = matCurrent.copy(
+            id = "m_old",
+            title = "Old Sem Syllabus.pdf",
+            courseName = "HIST 101 · World History",
+            courseCode = "HIST 101"
+        )
+        val visibleMats = TaskFilterSorter.filterVisibleMaterialsBySemester(
+            listOf(matCurrent, matOld),
+            hiddenCourses = hidden
+        )
+        assertEquals(listOf("m_cur"), visibleMats.map { it.id })
     }
 }

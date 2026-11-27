@@ -25,10 +25,8 @@ class CampusFlowApp : Application(), Configuration.Provider {
         super.onCreate()
         container = AppContainer(this)
         appScope.launch {
+            container.todoRepository.purgeLegacyDemoData()
             val settings = container.preferencesRepository.userSettings.first()
-            if (!settings.hasSeededDemo) {
-                container.todoRepository.ensureInitialDemoData()
-            }
             SyncWorker.schedule(
                 context = this@CampusFlowApp,
                 enabled = settings.autoSyncEnabled,

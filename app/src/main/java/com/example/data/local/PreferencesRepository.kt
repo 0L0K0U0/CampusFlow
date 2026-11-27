@@ -10,10 +10,12 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.example.data.model.AppLanguage
 import com.example.data.model.BackgroundPreset
 import com.example.data.model.ColorMode
+import com.example.data.model.ColorPalette
 import com.example.data.model.SourceSyncStatus
 import com.example.data.model.SyncState
 import com.example.data.model.TaskSource
@@ -40,10 +42,12 @@ private object DataStoreRegistry {
 data class UserSettings(
     val language: AppLanguage = AppLanguage.FOLLOW_SYSTEM,
     val uiStyle: UiStyle = UiStyle.GLASS,
-    val colorMode: ColorMode = ColorMode.FOLLOW_SYSTEM,
+    val colorMode: ColorMode = ColorMode.LIGHT,
+    val colorPalette: ColorPalette = ColorPalette.MACARON,
+    val customButtonColorArgb: Long = 0xFF6366F1L,
     val glassAutoAdjust: Boolean = true,
     val glassIntensity: Float = 0.50f,
-    val cornerRadiusDp: Float = 16f,
+    val cornerRadiusDp: Float = 28f,
     val backgroundPreset: BackgroundPreset = BackgroundPreset.AURORA,
     val customBackgroundPath: String? = null,
     val customBackgroundDim: Float = 0.30f,
@@ -55,7 +59,7 @@ data class UserSettings(
     val syncOnWifiOnly: Boolean = false,
     val dueSoonHours: Int = 48,
     val hideCompletedTasks: Boolean = false,
-    val hasSeededDemo: Boolean = false
+    val hiddenCourses: Set<String> = emptySet()
 )
 
 data class MoodleConfig(
@@ -74,6 +78,8 @@ class PreferencesRepository(private val context: Context) {
         val LANGUAGE = stringPreferencesKey("app_language")
         val UI_STYLE = stringPreferencesKey("ui_style")
         val COLOR_MODE = stringPreferencesKey("color_mode")
+        val COLOR_PALETTE = stringPreferencesKey("color_palette")
+        val CUSTOM_BUTTON_COLOR_ARGB = longPreferencesKey("custom_button_color_argb")
         val GLASS_AUTO_ADJUST = booleanPreferencesKey("glass_auto_adjust")
         val GLASS_INTENSITY = floatPreferencesKey("glass_intensity")
         val CORNER_RADIUS_DP = floatPreferencesKey("corner_radius_dp")
@@ -88,7 +94,9 @@ class PreferencesRepository(private val context: Context) {
         val SYNC_WIFI_ONLY = booleanPreferencesKey("sync_wifi_only")
         val DUE_SOON_HOURS = intPreferencesKey("due_soon_hours")
         val HIDE_COMPLETED_TASKS = booleanPreferencesKey("hide_completed_tasks")
-        val HAS_SEEDED_DEMO = booleanPreferencesKey("has_seeded_demo")
+        val HIDDEN_SEMESTER_COURSES = stringSetPreferencesKey("hidden_semester_courses")
+        val KNOWN_MOODLE_COURSES = stringSetPreferencesKey("known_moodle_courses")
+        val LEGACY_HAS_SEEDED_DEMO = booleanPreferencesKey("has_seeded_demo")
 
         val MOODLE_BASE_URL = stringPreferencesKey("moodle_base_url")
         val MOODLE_TOKEN = stringPreferencesKey("moodle_token")
@@ -108,10 +116,13 @@ class PreferencesRepository(private val context: Context) {
             uiStyle = prefs[Keys.UI_STYLE]?.let { runCatching { UiStyle.valueOf(it) }.getOrNull() }
                 ?: UiStyle.GLASS,
             colorMode = prefs[Keys.COLOR_MODE]?.let { runCatching { ColorMode.valueOf(it) }.getOrNull() }
-                ?: ColorMode.FOLLOW_SYSTEM,
+                ?: ColorMode.LIGHT,
+            colorPalette = prefs[Keys.COLOR_PALETTE]?.let { runCatching { ColorPalette.valueOf(it) }.getOrNull() }
+                ?: ColorPalette.MACARON,
+            customButtonColorArgb = prefs[Keys.CUSTOM_BUTTON_COLOR_ARGB] ?: 0xFF6366F1L,
             glassAutoAdjust = prefs[Keys.GLASS_AUTO_ADJUST] ?: true,
             glassIntensity = (prefs[Keys.GLASS_INTENSITY] ?: 0.50f).coerceIn(0f, 1f),
-            cornerRadiusDp = (prefs[Keys.CORNER_RADIUS_DP] ?: 16f).coerceIn(4f, 28f),
+            cornerRadiusDp = (prefs[Keys.CORNER_RADIUS_DP] ?: 28f).coerceIn(4f, 28f),
             backgroundPreset = prefs[Keys.BACKGROUND_PRESET]?.let {
                 runCatching { BackgroundPreset.valueOf(it) }.getOrNull()
             } ?: BackgroundPreset.AURORA,
@@ -125,8 +136,12 @@ class PreferencesRepository(private val context: Context) {
             syncOnWifiOnly = prefs[Keys.SYNC_WIFI_ONLY] ?: false,
             dueSoonHours = prefs[Keys.DUE_SOON_HOURS] ?: 48,
             hideCompletedTasks = prefs[Keys.HIDE_COMPLETED_TASKS] ?: false,
-            hasSeededDemo = prefs[Keys.HAS_SEEDED_DEMO] ?: false
+            hiddenCourses = prefs[Keys.HIDDEN_SEMESTER_COURSES] ?: emptySet()
         )
+    }
+
+    val knownMoodleCourses: Flow<Set<String>> = dataStore.data.map { prefs ->
+        prefs[Keys.KNOWN_MOODLE_COURSES] ?: emptySet()
     }
 
     val moodleConfig: Flow<MoodleConfig> = dataStore.data.map { prefs ->
@@ -163,6 +178,17 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setColorMode(mode: ColorMode) {
         dataStore.edit { it[Keys.COLOR_MODE] = mode.name }
+    }
+
+    suspend fun setColorPalette(palette: ColorPalette) {
+        dataStore.edit { it[Keys.COLOR_PALETTE] = palette.name }
+    }
+
+    suspend fun setCustomButtonColor(argb: Long) {
+        dataStore.edit {
+            it[Keys.CUSTOM_BUTTON_COLOR_ARGB] = argb
+            it[Keys.COLOR_PALETTE] = ColorPalette.CUSTOM.name
+        }
     }
 
     suspend fun setGlassAutoAdjust(auto: Boolean) {
@@ -233,8 +259,42 @@ class PreferencesRepository(private val context: Context) {
         dataStore.edit { it[Keys.HIDE_COMPLETED_TASKS] = hide }
     }
 
-    suspend fun markDemoSeeded() {
-        dataStore.edit { it[Keys.HAS_SEEDED_DEMO] = true }
+    suspend fun setCourseVisibleInSemester(courseLabel: String, visible: Boolean) {
+        val trimmed = courseLabel.trim()
+        if (trimmed.isBlank()) return
+        dataStore.edit { prefs ->
+            val current = (prefs[Keys.HIDDEN_SEMESTER_COURSES] ?: emptySet())
+                .filterNot { it.equals(trimmed, ignoreCase = true) }
+                .toMutableSet()
+            if (!visible) {
+                current.add(trimmed)
+            }
+            prefs[Keys.HIDDEN_SEMESTER_COURSES] = current
+        }
+    }
+
+    suspend fun showAllSemesterCourses() {
+        dataStore.edit { it.remove(Keys.HIDDEN_SEMESTER_COURSES) }
+    }
+
+    suspend fun saveKnownMoodleCourses(courses: Set<String>) {
+        val cleaned = courses.mapNotNull { it.trim().takeIf { c -> c.isNotBlank() } }.toSet()
+        dataStore.edit { it[Keys.KNOWN_MOODLE_COURSES] = cleaned }
+    }
+
+    suspend fun clearLegacyDemoStateIfUnconfigured() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.LEGACY_HAS_SEEDED_DEMO)
+            val hasMoodleConfig = !prefs[Keys.MOODLE_BASE_URL].isNullOrBlank() &&
+                !prefs[Keys.MOODLE_TOKEN].isNullOrBlank()
+            if (!hasMoodleConfig) {
+                prefs[Keys.MOODLE_SYNC_STATE] = SyncState.IDLE.name
+                prefs.remove(Keys.MOODLE_LAST_SYNC)
+                prefs.remove(Keys.MOODLE_SYNC_COUNT)
+                prefs.remove(Keys.MOODLE_MERGED_COUNT)
+                prefs.remove(Keys.MOODLE_SYNC_ERROR)
+            }
+        }
     }
 
     suspend fun saveMoodleConfig(baseUrl: String, token: String, accountLabel: String) {

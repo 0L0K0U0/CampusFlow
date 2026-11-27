@@ -12,11 +12,9 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
@@ -89,6 +87,7 @@ import com.example.ui.screens.AccountGuideScreen
 import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MoodleLoginScreen
+import com.example.ui.screens.SemesterCoursesScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.CampusBackgroundCanvas
 import com.example.ui.theme.CampusFlowTheme
@@ -107,6 +106,7 @@ object AppRoutes {
     const val SETTINGS = "settings"
     const val GUIDE = "guide"
     const val MOODLE_LOGIN = "moodle_login"
+    const val SEMESTER_COURSES = "semester_courses"
 }
 
 class MainActivity : ComponentActivity() {
@@ -129,6 +129,8 @@ class MainActivity : ComponentActivity() {
             CampusFlowTheme(
                 uiStyle = uiState.settings.uiStyle,
                 colorMode = uiState.settings.colorMode,
+                colorPalette = uiState.settings.colorPalette,
+                customButtonColorArgb = uiState.settings.customButtonColorArgb,
                 appLanguage = uiState.settings.language,
                 glassAutoAdjust = uiState.settings.glassAutoAdjust,
                 glassIntensity = uiState.settings.glassIntensity,
@@ -192,8 +194,6 @@ fun CampusFlowRoot(
                     strings.syncFailedToast(event.sourceName, event.reason)
                 UiToastEvent.MoodleNotConfigured ->
                     strings.moodleNotConfiguredToast
-                UiToastEvent.DemoErrorTriggered -> strings.demoErrorToast
-                UiToastEvent.DemoResetDone -> strings.loadDemoDataAction
                 is UiToastEvent.ClearedCompleted -> strings.clearCompletedToast(event.count)
                 is UiToastEvent.Message -> event.text
             }
@@ -223,7 +223,9 @@ fun CampusFlowRoot(
     CampusBackgroundCanvas {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useRail = maxWidth >= 600.dp
-            val isSubScreen = currentRoute == AppRoutes.GUIDE || currentRoute == AppRoutes.MOODLE_LOGIN
+            val isSubScreen = currentRoute == AppRoutes.GUIDE ||
+                currentRoute == AppRoutes.MOODLE_LOGIN ||
+                currentRoute == AppRoutes.SEMESTER_COURSES
             val showBottomBar = !useRail && !isSubScreen
             val effectiveCollapsed = showBottomBar && isNavCollapsed && uiState.settings.collapseNavOnScroll
             val dockOverlapPadding = if (showBottomBar) 92.dp else 0.dp
@@ -233,7 +235,7 @@ fun CampusFlowRoot(
                     effectiveCollapsed -> 82.dp
                     else -> 100.dp
                 },
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
                 label = "fabBottomOffset"
             )
 
@@ -344,13 +346,15 @@ fun CampusFlowRoot(
                                                 onCompletionFilterChange = viewModel::setCompletionFilter,
                                                 onSearchQueryChange = viewModel::setSearchQuery,
                                                 onClearFilters = viewModel::clearFilters,
-                                                onSyncNow = viewModel::syncAllOrDemo,
+                                                onSyncNow = viewModel::syncNow,
                                                 onOpenMoodleSyncSettings = {
                                                     scrollToSyncSignal = true
                                                     navigateToPage(2)
                                                 },
+                                                onOpenSemesterCourses = {
+                                                    navController.navigate(AppRoutes.SEMESTER_COURSES)
+                                                },
                                                 onToggleLightDark = viewModel::toggleLightDarkMode,
-                                                onLoadDemoData = viewModel::resetDemoData,
                                                 extraBottomPadding = dockOverlapPadding,
                                                 fabBottomOffset = fabBottomOffset,
                                                 onScrollCollapseChange = { collapsed ->
@@ -365,7 +369,7 @@ fun CampusFlowRoot(
                                                 onToggleComplete = viewModel::toggleTaskCompletion,
                                                 onUpdateManualTask = viewModel::updateManualTask,
                                                 onDeleteTask = viewModel::deleteTask,
-                                                onSyncNow = viewModel::syncAllOrDemo,
+                                                onSyncNow = viewModel::syncNow,
                                                 extraBottomPadding = dockOverlapPadding,
                                                 onScrollCollapseChange = { collapsed ->
                                                     if (pagerState.currentPage == 1 && uiState.settings.collapseNavOnScroll) {
@@ -387,6 +391,11 @@ fun CampusFlowRoot(
                                                 onClearCustomBackground = viewModel::clearCustomBackgroundImage,
                                                 onChangeBackgroundDim = viewModel::setCustomBackgroundDim,
                                                 onSelectColorMode = viewModel::setColorMode,
+                                                onSelectColorPalette = viewModel::setColorPalette,
+                                                onSelectCustomButtonColor = viewModel::setCustomButtonColor,
+                                                onOpenSemesterCourses = {
+                                                    navController.navigate(AppRoutes.SEMESTER_COURSES)
+                                                },
                                                 onSelectDueSoonHours = viewModel::setDueSoonHours,
                                                 onToggleHideCompleted = viewModel::setHideCompletedTasks,
                                                 onToggleCompactMode = viewModel::setCompactMode,
@@ -396,8 +405,6 @@ fun CampusFlowRoot(
                                                 onOpenMoodleLogin = { navController.navigate(AppRoutes.MOODLE_LOGIN) },
                                                 onSyncMoodle = viewModel::syncMoodle,
                                                 onDisconnectMoodle = viewModel::disconnectMoodle,
-                                                onResetDemoData = viewModel::resetDemoData,
-                                                onSimulateMoodleError = viewModel::simulateMoodleFailure,
                                                 onClearCompletedTasks = viewModel::clearCompletedTasks,
                                                 onOpenGuide = { navController.navigate(AppRoutes.GUIDE) },
                                                 scrollToSyncSignal = scrollToSyncSignal,
@@ -464,6 +471,35 @@ fun CampusFlowRoot(
                                         }
                                     )
                                 }
+                                composable(
+                                    route = AppRoutes.SEMESTER_COURSES,
+                                    enterTransition = {
+                                        slideInHorizontally(initialOffsetX = { it / 4 }, animationSpec = tween(240)) +
+                                            fadeIn(tween(240))
+                                    },
+                                    exitTransition = {
+                                        slideOutHorizontally(targetOffsetX = { it / 4 }, animationSpec = tween(200)) +
+                                            fadeOut(tween(200))
+                                    },
+                                    popEnterTransition = {
+                                        fadeIn(tween(200))
+                                    },
+                                    popExitTransition = {
+                                        slideOutHorizontally(targetOffsetX = { it / 4 }, animationSpec = tween(200)) +
+                                            fadeOut(tween(200))
+                                    }
+                                ) {
+                                    SemesterCoursesScreen(
+                                        uiState = uiState,
+                                        onToggleSemesterCourse = viewModel::setCourseVisibleInSemester,
+                                        onSelectAllSemesterCourses = viewModel::showAllSemesterCourses,
+                                        onOpenMoodleLogin = {
+                                            navController.popBackStack()
+                                            navController.navigate(AppRoutes.MOODLE_LOGIN)
+                                        },
+                                        onBack = { navController.popBackStack() }
+                                    )
+                                }
                             }
                         }
                     }
@@ -480,12 +516,12 @@ fun CampusFlowRoot(
                             val expandedWidth = maxWidth
                             val dockWidth by animateDpAsState(
                                 targetValue = if (effectiveCollapsed) 168.dp else expandedWidth,
-                                animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
                                 label = "dockWidth"
                             )
                             val dockHeight by animateDpAsState(
                                 targetValue = if (effectiveCollapsed) 52.dp else 68.dp,
-                                animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
                                 label = "dockHeight"
                             )
 
@@ -611,8 +647,8 @@ private fun MorphingNavButton(
             )
             AnimatedVisibility(
                 visible = !collapsed,
-                enter = fadeIn(tween(180)) + expandVertically(tween(180)),
-                exit = fadeOut(tween(120)) + shrinkVertically(tween(140))
+                enter = fadeIn(tween(130)),
+                exit = fadeOut(tween(90))
             ) {
                 Text(
                     text = label,

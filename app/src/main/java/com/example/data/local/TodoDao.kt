@@ -40,6 +40,9 @@ interface TodoDao {
     @Query("DELETE FROM todo_tasks WHERE isCompleted = 1")
     suspend fun deleteCompletedTasks(): Int
 
+    @Query("DELETE FROM todo_tasks WHERE id LIKE 'demo_%'")
+    suspend fun deleteDemoTasks()
+
     @Query("DELETE FROM todo_tasks")
     suspend fun clearAll()
 }
@@ -55,16 +58,15 @@ interface CourseMaterialDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(materials: List<CourseMaterialEntity>)
 
-    @Query("DELETE FROM course_materials WHERE isDemo = :isDemo")
-    suspend fun deleteByDemoFlag(isDemo: Boolean)
+    @Query("DELETE FROM course_materials WHERE isDemo = 1 OR id LIKE 'demo_%'")
+    suspend fun deleteDemoMaterials()
 
     @Query("DELETE FROM course_materials")
     suspend fun clearAll()
 
     @Transaction
     suspend fun replaceSyncedMaterials(materials: List<CourseMaterialEntity>) {
-        deleteByDemoFlag(isDemo = true)
-        deleteByDemoFlag(isDemo = false)
+        clearAll()
         if (materials.isNotEmpty()) {
             upsertAll(materials)
         }

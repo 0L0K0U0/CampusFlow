@@ -1,6 +1,7 @@
 package com.example.domain
 
 import com.example.data.model.CompletionFilter
+import com.example.data.model.CourseMaterialEntity
 import com.example.data.model.TaskCategory
 import com.example.data.model.TaskSource
 import com.example.data.model.TaskUrgency
@@ -32,19 +33,43 @@ object TaskFilterSorter {
         }
     }
 
+    fun isCourseVisible(courseLabel: String?, hiddenCourses: Set<String>): Boolean {
+        if (courseLabel.isNullOrBlank() || hiddenCourses.isEmpty()) return true
+        return hiddenCourses.none { it.equals(courseLabel, ignoreCase = true) }
+    }
+
+    fun filterVisibleTasksBySemester(
+        tasks: List<TodoTaskEntity>,
+        hiddenCourses: Set<String>
+    ): List<TodoTaskEntity> {
+        if (hiddenCourses.isEmpty()) return tasks
+        return tasks.filter { isCourseVisible(it.courseDisplayLabel(), hiddenCourses) }
+    }
+
+    fun filterVisibleMaterialsBySemester(
+        materials: List<CourseMaterialEntity>,
+        hiddenCourses: Set<String>
+    ): List<CourseMaterialEntity> {
+        if (hiddenCourses.isEmpty()) return materials
+        return materials.filter { isCourseVisible(it.courseDisplayLabel(), hiddenCourses) }
+    }
+
     fun filterAndSort(
         tasks: List<TodoTaskEntity>,
         filter: TaskFilterState,
         nowMillis: Long = System.currentTimeMillis(),
         dueSoonWindowHours: Int = 48,
-        hideCompleted: Boolean = false
+        hideCompleted: Boolean = false,
+        hiddenCourses: Set<String> = emptySet()
     ): List<TodoTaskEntity> {
         val q = filter.searchQuery.trim().lowercase()
         return tasks
             .asSequence()
             .filter { task ->
+                val label = task.courseDisplayLabel()
+                val semesterOk = isCourseVisible(label, hiddenCourses)
                 val courseOk = filter.courseFilter == null ||
-                    task.courseDisplayLabel().equals(filter.courseFilter, ignoreCase = true)
+                    label.equals(filter.courseFilter, ignoreCase = true)
                 val catOk = filter.categoryFilter == null || task.category == filter.categoryFilter
                 val srcOk = task.matchesSourceFilter(filter.sourceFilter)
                 val compOk = when (filter.completionFilter) {
@@ -57,7 +82,7 @@ object TaskFilterSorter {
                     task.courseName.orEmpty().lowercase().contains(q) ||
                     task.courseCode.orEmpty().lowercase().contains(q) ||
                     task.notes.orEmpty().lowercase().contains(q)
-                courseOk && catOk && srcOk && compOk && queryOk
+                semesterOk && courseOk && catOk && srcOk && compOk && queryOk
             }
             .sortedWith(
                 compareBy<TodoTaskEntity>(
@@ -86,7 +111,7 @@ object TaskFilterSorter {
     }
 }
 
-fun TodoTaskEntity.courseDisplayLabel(): String? {
+fun formatCourseDisplayLabel(courseCode: String?, courseName: String?): String? {
     val code = courseCode?.trim().orEmpty()
     val name = courseName?.trim().orEmpty()
     return when {
@@ -98,3 +123,7 @@ fun TodoTaskEntity.courseDisplayLabel(): String? {
         else -> null
     }
 }
+
+fun TodoTaskEntity.courseDisplayLabel(): String? = formatCourseDisplayLabel(courseCode, courseName)
+
+fun CourseMaterialEntity.courseDisplayLabel(): String? = formatCourseDisplayLabel(courseCode, courseName)

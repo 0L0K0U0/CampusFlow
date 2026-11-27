@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_campusflow_foreground"
+        android:drawable="@drawable/ic_campusflow_v2_foreground_1795767976131"
         android:gravity="center" />
 </layer-list>

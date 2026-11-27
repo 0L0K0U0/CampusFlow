@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.provider.AlarmClock
 import android.util.Base64
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -11,12 +12,15 @@ import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOff
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -26,6 +30,7 @@ import com.example.data.local.PreferencesRepository
 import com.example.data.model.AppLanguage
 import com.example.data.model.BackgroundPreset
 import com.example.data.model.ColorMode
+import com.example.data.model.ColorPalette
 import com.example.data.model.CourseMaterialEntity
 import com.example.data.model.SyncState
 import com.example.data.model.TaskCategory
@@ -34,6 +39,7 @@ import com.example.data.model.TodoTaskEntity
 import com.example.data.model.UiStyle
 import com.example.data.remote.MoodleApiClient
 import com.example.domain.CalendarHelper
+import com.example.domain.ClockAlarmHelper
 import com.example.domain.TaskSyncEngine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -135,20 +141,20 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `initial demo list has strictly one task and top-right button toggles light and dark mode`() {
+    fun `initial launch starts clean without demo data and top-right button toggles light and dark mode`() {
         composeRule.waitForIdle()
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(hasTestTag("task_card_demo_moodle_1"))
-                .fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("empty_connect_moodle_btn").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("task_card_demo_moodle_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("empty_connect_moodle_btn").assertIsDisplayed()
 
         val app = composeRule.activity.application as CampusFlowApp
         val db = app.container.database
         val initialTasks = runBlocking { db.todoDao().getAllTasksOnce() }
-        assertEquals(1, initialTasks.size)
-        assertEquals("demo_moodle_1", initialTasks[0].id)
+        val initialMaterials = runBlocking { db.courseMaterialDao().getAllMaterialsOnce() }
+        assertTrue(initialTasks.isEmpty())
+        assertTrue(initialMaterials.isEmpty())
 
         // Toggle Light -> Dark via top-right Home button
         composeRule.onNodeWithTag("home_theme_toggle_btn").assertIsDisplayed().performClick()
@@ -206,17 +212,39 @@ class ExampleRobolectricTest {
     fun `calendar screen shows teacher uploads and due homework when clicking day or week`() {
         composeRule.waitForIdle()
 
+        val app = composeRule.activity.application as CampusFlowApp
+        val db = app.container.database
+        val now = System.currentTimeMillis()
+        val task = TodoTaskEntity(
+            id = "test_moodle_cal_1",
+            title = "Linear Algebra Problem Set 5",
+            category = TaskCategory.ASSIGNMENT,
+            courseName = "MATH 202 · Linear Algebra",
+            courseCode = "MATH 202",
+            dueEpochMillis = now + 6 * 3_600_000L,
+            hasMoodleSource = true
+        )
+        val mat = CourseMaterialEntity(
+            id = "test_mat_cal_1",
+            title = "Week 11 Lecture Slides.pdf",
+            courseName = "MATH 202 · Linear Algebra",
+            courseCode = "MATH 202",
+            sectionName = "Week 11",
+            moduleType = "resource",
+            uploadedAtMillis = now - 3_600_000L
+        )
+        runBlocking {
+            db.todoDao().upsert(task)
+            db.courseMaterialDao().upsertAll(listOf(mat))
+        }
+
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(hasTestTag("task_card_demo_moodle_1"))
+            composeRule.onAllNodes(hasTestTag("task_card_${task.id}"))
                 .fetchSemanticsNodes().isNotEmpty()
         }
 
-        val app = composeRule.activity.application as CampusFlowApp
-        val db = app.container.database
-        val demoTask = runBlocking { db.todoDao().getAllTasksOnce() }[0]
-        val demoMat = runBlocking { db.courseMaterialDao().getAllMaterialsOnce() }[0]
-        val matDayKey = CalendarHelper.dayKey(demoMat.uploadedAtMillis)
-        val taskDueMillis = demoTask.dueEpochMillis!!
+        val matDayKey = CalendarHelper.dayKey(mat.uploadedAtMillis)
+        val taskDueMillis = task.dueEpochMillis!!
         val taskWeekStart = CalendarHelper.startOfWeekMondayMillis(taskDueMillis)
 
         // Navigate to Calendar screen
@@ -229,8 +257,8 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("calendar_day_$matDayKey").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("calendar_list")
-            .performScrollToNode(hasTestTag("calendar_material_${demoMat.id}"))
-        composeRule.onNodeWithTag("calendar_material_${demoMat.id}").assertIsDisplayed()
+            .performScrollToNode(hasTestTag("calendar_material_${mat.id}"))
+        composeRule.onNodeWithTag("calendar_material_${mat.id}").assertIsDisplayed()
 
         // Switch to Week mode and click the week row containing the due task
         composeRule.onNodeWithTag("calendar_list")
@@ -244,29 +272,42 @@ class ExampleRobolectricTest {
         )
         val weekRowIndex = CalendarHelper.buildMonthWeeks(
             monthStartMillis = monthStart,
-            tasks = listOf(demoTask),
-            materials = listOf(demoMat)
+            tasks = listOf(task),
+            materials = listOf(mat)
         ).indexOfFirst { it.weekStartMillis == taskWeekStart }.coerceAtLeast(0)
 
         composeRule.onNodeWithTag("calendar_week_btn_$weekRowIndex").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("calendar_list")
-            .performScrollToNode(hasTestTag("task_card_${demoTask.id}"))
+            .performScrollToNode(hasTestTag("task_card_${task.id}"))
         composeRule.onNode(
-            hasTestTag("task_card_${demoTask.id}") and hasAnyAncestor(hasTestTag("calendar_list"))
+            hasTestTag("task_card_${task.id}") and hasAnyAncestor(hasTestTag("calendar_list"))
         ).assertIsDisplayed()
     }
 
     @Test
-    fun `integrated moodle sync inside settings demo error lab guide and language switching work cleanly`() {
+    fun `integrated moodle sync inside settings guide and language switching work cleanly`() {
         composeRule.waitForIdle()
 
-        // Toggle completion on demo_moodle_1
+        val app = composeRule.activity.application as CampusFlowApp
+        val db = app.container.database
+        val task = TodoTaskEntity(
+            id = "test_moodle_int_1",
+            title = "Linear Algebra Problem Set 5",
+            category = TaskCategory.ASSIGNMENT,
+            courseName = "MATH 202 · Linear Algebra",
+            courseCode = "MATH 202",
+            dueEpochMillis = System.currentTimeMillis() + 6 * 3_600_000L,
+            hasMoodleSource = true
+        )
+        runBlocking { db.todoDao().upsert(task) }
+
+        // Toggle completion on test task
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(hasTestTag("task_checkbox_demo_moodle_1"))
+            composeRule.onAllNodes(hasTestTag("task_checkbox_${task.id}"))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("task_checkbox_demo_moodle_1").performClick()
+        composeRule.onNodeWithTag("task_checkbox_${task.id}").performClick()
         composeRule.waitForIdle()
 
         // Tap Moodle status pill on Home -> navigates to Settings & scrolls to Moodle Sync card
@@ -310,24 +351,24 @@ class ExampleRobolectricTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
 
-        // Trigger simulated Moodle error in Settings Demo Lab and open Guide screen
-        composeRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("demo_error_btn"))
-        composeRule.onNodeWithTag("demo_error_btn").performClick()
-        composeRule.waitForIdle()
-
+        // Scroll to Guide card and open Guide screen
         composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_guide_card"))
-        composeRule.onNodeWithTag("settings_guide_card").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_guide_card").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasTestTag("guide_moodle_card"))
+                .fetchSemanticsNodes()
+                .any { it.boundsInRoot.height > 0f }
+        }
         composeRule.onNodeWithTag("guide_moodle_card").assertIsDisplayed()
         composeRule.onNodeWithTag("guide_back_btn").performClick()
         composeRule.waitForIdle()
 
-        // Return to Tasks tab and verify demo task is still preserved despite error
+        // Return to Tasks tab and verify task is preserved
         composeRule.onNodeWithTag("nav_tasks").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("task_card_demo_moodle_1").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("task_card_${task.id}").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Linear Algebra Problem Set 5").assertIsDisplayed()
     }
@@ -338,7 +379,9 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val initialSettings = runBlocking { PreferencesRepository(context).userSettings.first() }
         assertEquals(UiStyle.GLASS, initialSettings.uiStyle)
-        assertEquals(16f, initialSettings.cornerRadiusDp)
+        assertEquals(ColorMode.LIGHT, initialSettings.colorMode)
+        assertEquals(ColorPalette.MACARON, initialSettings.colorPalette)
+        assertEquals(28f, initialSettings.cornerRadiusDp)
         assertTrue(initialSettings.collapseNavOnScroll)
 
         // Bottom dock exists and shrinks on downward scroll inside Settings
@@ -358,7 +401,7 @@ class ExampleRobolectricTest {
                 .fetchSemanticsNode().boundsInRoot.width < expandedWidth * 0.7f
         }
 
-        // Toggle Glass Auto-Adjust, Sunset background, Collapse Nav, Compact Mode, Notes Preview, Due Soon, and Wi-Fi Only
+        // Toggle Glass Auto-Adjust, Sunset background, Collapse Nav, Compact Mode, Notes Preview, and Due Soon
         composeRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("glass_auto_switch"))
         composeRule.onNodeWithTag("glass_auto_switch").performClick()
@@ -387,7 +430,7 @@ class ExampleRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("demo_reset_btn"))
+            .performScrollToNode(hasTestTag("clear_completed_btn"))
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("compact_mode_switch").performClick()
         composeRule.onNodeWithTag("notes_preview_switch").performClick()
@@ -408,5 +451,168 @@ class ExampleRobolectricTest {
         val encoded = Base64.encodeToString("sig_abc:::deadbeef1234567890abcdef12345678".toByteArray(), Base64.NO_WRAP)
         val extracted = MoodleApiClient.extractTokenFromLaunchRedirect("campusflow://token=$encoded")
         assertEquals("deadbeef1234567890abcdef12345678", extracted)
+    }
+
+    @Test
+    fun `macaron button palette and current semester course selection persist and filter todo list`() {
+        composeRule.waitForIdle()
+        val app = composeRule.activity.application as CampusFlowApp
+        val db = app.container.database
+        val courseTask = TodoTaskEntity(
+            id = "test_moodle_sem_1",
+            title = "Linear Algebra Problem Set 5",
+            category = TaskCategory.ASSIGNMENT,
+            courseName = "MATH 202 · Linear Algebra",
+            courseCode = "MATH 202",
+            dueEpochMillis = System.currentTimeMillis() + 6 * 3_600_000L,
+            hasMoodleSource = true
+        )
+        runBlocking { db.todoDao().upsert(courseTask) }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasTestTag("task_card_${courseTask.id}"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Navigate to Settings
+        composeRule.onNodeWithTag("nav_settings").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("settings_list")
+                .fetchSemanticsNodes()
+                .any { it.boundsInRoot.left == 0f && it.boundsInRoot.width > 0f }
+        }
+
+        // Verify Macaron is default, switch to Academic, then customize button color
+        assertEquals(
+            ColorPalette.MACARON,
+            runBlocking { app.container.preferencesRepository.userSettings.first() }.colorPalette
+        )
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("due_soon_chip_24"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("palette_option_academic").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasTestTag("palette_option_academic") and isSelected())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(
+            ColorPalette.ACADEMIC,
+            runBlocking { app.container.preferencesRepository.userSettings.first() }.colorPalette
+        )
+
+        // Select Custom palette and apply a custom hex button color
+        composeRule.onNodeWithTag("palette_option_custom").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasTestTag("palette_option_custom") and isSelected())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("custom_color_apply_btn"))
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("custom_color_hex_input")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("custom_color_hex_input").performTextReplacement("#FF6B6B")
+        composeRule.onNodeWithTag("custom_color_apply_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(
+                hasTestTag("custom_color_hex_input") and hasText("#FF6B6B")
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+        val updatedSettings = runBlocking { app.container.preferencesRepository.userSettings.first() }
+        assertEquals(ColorPalette.CUSTOM, updatedSettings.colorPalette)
+        assertEquals(0xFFFF6B6BL, updatedSettings.customButtonColorArgb)
+
+        // Open Current Semester Courses secondary screen from Settings and uncheck MATH 202
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_semester_courses_card"))
+        composeRule.onNodeWithTag("settings_semester_courses_card").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("semester_courses_list").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("semester_course_MATH 202 · Linear Algebra").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("semester_courses_select_all_btn").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("semester_courses_back_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("settings_list").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Return to Home Tasks tab: MATH 202 task must be hidden
+        composeRule.onNodeWithTag("nav_tasks").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("home_task_list").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("task_card_${courseTask.id}").fetchSemanticsNodes().isEmpty()
+        }
+
+        // Open Current Semester Courses secondary screen directly from Tasks button and tap Show All
+        composeRule.onNodeWithTag("home_semester_courses_btn").assertIsDisplayed().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("semester_courses_select_all_btn").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("semester_courses_select_all_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("semester_courses_select_all_btn").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag("semester_courses_back_btn").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("task_card_${courseTask.id}").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("task_card_${courseTask.id}").assertIsDisplayed()
+    }
+
+    @Test
+    fun `clicking task opens clock alarm reminder presets and computes exact alarm intent`() {
+        composeRule.waitForIdle()
+        val app = composeRule.activity.application as CampusFlowApp
+        val db = app.container.database
+        val dueCal = java.util.Calendar.getInstance().apply {
+            add(java.util.Calendar.DAY_OF_YEAR, 2)
+            set(java.util.Calendar.HOUR_OF_DAY, 14)
+            set(java.util.Calendar.MINUTE, 30)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val task = TodoTaskEntity(
+            id = "test_alarm_task_1",
+            title = "Compiler Lab 3 Submission",
+            category = TaskCategory.ASSIGNMENT,
+            courseName = "CS 410 · Compilers",
+            courseCode = "CS 410",
+            dueEpochMillis = dueCal.timeInMillis,
+            hasMoodleSource = true
+        )
+
+        val schedule = ClockAlarmHelper.computeAlarmSchedule(task, leadMinutes = 45)!!
+        assertEquals(13, schedule.hour)
+        assertEquals(45, schedule.minute)
+        assertFalse(schedule.isInPast)
+        val alarmIntent = ClockAlarmHelper.buildSetAlarmIntent(schedule)
+        assertEquals(AlarmClock.ACTION_SET_ALARM, alarmIntent.action)
+        assertEquals(13, alarmIntent.getIntExtra(AlarmClock.EXTRA_HOUR, -1))
+        assertEquals(45, alarmIntent.getIntExtra(AlarmClock.EXTRA_MINUTES, -1))
+        assertEquals("Compiler Lab 3 Submission (CS 410 · Compilers)", alarmIntent.getStringExtra(AlarmClock.EXTRA_MESSAGE))
+
+        runBlocking { db.todoDao().upsert(task) }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("task_card_${task.id}").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("task_card_${task.id}").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("clock_alarm_section").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("alarm_preset_30").performClick()
+        composeRule.onNodeWithTag("alarm_scheduled_preview").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("alarm_preset_custom").performClick()
+        composeRule.onNodeWithTag("alarm_custom_minutes_input").performTextReplacement("45")
+        composeRule.onNodeWithTag("set_clock_alarm_btn").assertIsDisplayed()
     }
 }

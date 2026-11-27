@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -35,6 +36,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
@@ -60,6 +62,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -129,8 +132,8 @@ fun HomeScreen(
     onClearFilters: () -> Unit,
     onSyncNow: () -> Unit,
     onOpenMoodleSyncSettings: () -> Unit,
+    onOpenSemesterCourses: () -> Unit,
     onToggleLightDark: (Boolean) -> Unit,
-    onLoadDemoData: () -> Unit,
     extraBottomPadding: Dp = 0.dp,
     fabBottomOffset: Dp = 20.dp + extraBottomPadding,
     onScrollCollapseChange: (Boolean) -> Unit = {},
@@ -250,18 +253,35 @@ fun HomeScreen(
                     }
                 }
 
-                // 2. Compact Moodle Sync Status Strip
+                // 2. Compact Moodle Sync Status & Current Semester Courses Entry Strip
                 item(key = "sync_strip", contentType = "sync_strip") {
                     StaggeredEntranceItem(index = 1) {
-                        CompactSyncStatusPill(
-                            label = strings.sourceMoodle,
-                            status = uiState.moodleSyncStatus,
-                            accent = MoodleOrange,
-                            onClick = onOpenMoodleSyncSettings,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("home_moodle_status_pill")
-                        )
+                        val allCoursesCount = uiState.allCoursesForSelection.size
+                        val selectedCoursesCount = uiState.allCoursesForSelection.count { c ->
+                            uiState.settings.hiddenCourses.none { it.equals(c, ignoreCase = true) }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CompactSyncStatusPill(
+                                label = strings.sourceMoodle,
+                                status = uiState.moodleSyncStatus,
+                                accent = MoodleOrange,
+                                onClick = onOpenMoodleSyncSettings,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_moodle_status_pill")
+                            )
+                            CompactSemesterCoursesPill(
+                                label = strings.semesterCoursesShortLabel,
+                                selectedCount = selectedCoursesCount,
+                                totalCount = allCoursesCount,
+                                onClick = onOpenSemesterCourses,
+                                modifier = Modifier.testTag("home_semester_courses_btn")
+                            )
+                        }
                     }
                 }
 
@@ -350,9 +370,9 @@ fun HomeScreen(
                             shape = visual.cornerShape,
                             colors = if (isGlass) {
                                 OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = if (visual.isDark) Color(0xFF10192D).copy(alpha = 0.50f) else Color.White.copy(alpha = 0.54f),
-                                    unfocusedContainerColor = if (visual.isDark) Color(0xFF10192D).copy(alpha = 0.40f) else Color.White.copy(alpha = 0.46f),
-                                    unfocusedBorderColor = if (visual.isDark) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.88f)
+                                    focusedContainerColor = if (visual.isDark) MaterialTheme.colorScheme.surface.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.56f),
+                                    unfocusedContainerColor = if (visual.isDark) MaterialTheme.colorScheme.surface.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.46f),
+                                    unfocusedBorderColor = if (visual.isDark) Color.White.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.88f)
                                 )
                             } else {
                                 OutlinedTextFieldDefaults.colors()
@@ -408,18 +428,24 @@ fun HomeScreen(
                                     textAlign = TextAlign.Center
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
-                                        onClick = onLoadDemoData,
-                                        shape = visual.cornerShape
-                                    ) {
-                                        Text(strings.loadDemoDataAction)
+                                    if (!uiState.moodleConfig.isConfigured) {
+                                        Button(
+                                            onClick = onOpenMoodleSyncSettings,
+                                            shape = visual.cornerShape,
+                                            modifier = Modifier.testTag("empty_connect_moodle_btn")
+                                        ) {
+                                            Text(strings.configureMoodleBtn)
+                                        }
                                     }
                                     if (uiState.filterState.courseFilter != null ||
                                         uiState.filterState.categoryFilter != null ||
                                         uiState.filterState.sourceFilter != null ||
                                         uiState.filterState.completionFilter != CompletionFilter.ALL
                                     ) {
-                                        TextButton(onClick = onClearFilters) {
+                                        TextButton(
+                                            onClick = onClearFilters,
+                                            modifier = Modifier.testTag("empty_clear_filters_btn")
+                                        ) {
                                             Text(strings.clearFilters)
                                         }
                                     }
@@ -441,7 +467,7 @@ fun HomeScreen(
                                 when (source) {
                                     TaskSource.MOODLE -> {
                                         val url = task.moodleUrl
-                                        if (!url.isNullOrBlank() && !url.contains("example.edu")) {
+                                        if (!url.isNullOrBlank()) {
                                             openExternalUrl(context, url, strings.linkOpenHint)
                                         } else {
                                             selectedTaskForSheet = task
@@ -454,12 +480,12 @@ fun HomeScreen(
                             compactMode = uiState.settings.compactMode,
                             showNotesPreview = uiState.settings.showTaskNotesPreview,
                             modifier = Modifier.animateItem(
-                                fadeInSpec = tween(durationMillis = 240),
+                                fadeInSpec = tween(durationMillis = 180),
                                 placementSpec = spring(
-                                    dampingRatio = 0.82f,
-                                    stiffness = Spring.StiffnessMediumLow
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMedium
                                 ),
-                                fadeOutSpec = tween(durationMillis = 180)
+                                fadeOutSpec = tween(durationMillis = 140)
                             )
                         )
                     }
@@ -575,7 +601,8 @@ private fun CompactSyncStatusPill(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = strings.syncStateLabel(status.state),
@@ -596,6 +623,54 @@ private fun CompactSyncStatusPill(
 }
 
 @Composable
+private fun CompactSemesterCoursesPill(
+    label: String,
+    selectedCount: Int,
+    totalCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalAppStrings.current
+    val visual = LocalCampusVisualConfig.current
+    val isFiltered = totalCount > 0 && selectedCount < totalCount
+    AdaptiveSurfaceCard(
+        modifier = modifier.minimumInteractiveComponentSize(),
+        shape = visual.cornerShape,
+        highlightAccent = if (isFiltered) MaterialTheme.colorScheme.primary else null,
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Column {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (totalCount > 0) "$selectedCount/$totalCount" else strings.allCourses,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isFiltered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun StaggeredEntranceItem(
     index: Int,
     content: @Composable () -> Unit
@@ -604,13 +679,13 @@ private fun StaggeredEntranceItem(
     val progress = remember { Animatable(if (hasAnimated) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (!hasAnimated) {
-            val delayMs = (index.coerceAtMost(6) * 40L)
+            val delayMs = (index.coerceAtMost(3) * 20L)
             if (delayMs > 0L) kotlinx.coroutines.delay(delayMs)
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = Spring.StiffnessMediumLow
+                animationSpec = tween(
+                    durationMillis = 200,
+                    easing = FastOutSlowInEasing
                 )
             )
             hasAnimated = true
@@ -620,7 +695,7 @@ private fun StaggeredEntranceItem(
         modifier = Modifier.graphicsLayer {
             val v = progress.value
             alpha = v.coerceIn(0f, 1f)
-            translationY = (1f - v) * 24.dp.toPx()
+            translationY = (1f - v) * 14.dp.toPx()
         }
     ) {
         content()
@@ -636,8 +711,9 @@ private fun StatBadgeCard(
     val visual = LocalCampusVisualConfig.current
     val isGlass = visual.uiStyle == UiStyle.GLASS
     val container = when {
-        isGlass && visual.isDark -> color.copy(alpha = 0.22f)
-        isGlass && !visual.isDark -> Color.White.copy(alpha = 0.46f)
+        isGlass && visual.isDark -> MaterialTheme.colorScheme.surface.copy(alpha = 0.68f)
+        isGlass && !visual.isDark -> Color.White.copy(alpha = 0.48f)
+        visual.isDark -> color.copy(alpha = 0.16f)
         else -> color.copy(alpha = 0.12f)
     }
     val border = if (isGlass) {
@@ -645,11 +721,13 @@ private fun StatBadgeCard(
             width = 1.dp,
             brush = Brush.linearGradient(
                 listOf(
-                    if (visual.isDark) color.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.92f),
-                    color.copy(alpha = 0.38f)
+                    if (visual.isDark) color.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.92f),
+                    color.copy(alpha = if (visual.isDark) 0.34f else 0.38f)
                 )
             )
         )
+    } else if (visual.isDark) {
+        BorderStroke(width = 1.dp, color = color.copy(alpha = 0.35f))
     } else {
         null
     }
