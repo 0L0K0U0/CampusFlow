@@ -1,6 +1,11 @@
 package com.example.data.remote
 
 import com.example.data.model.CourseMaterialEntity
+import com.example.data.model.MoodleCourseAttachment
+import com.example.data.model.MoodleCourseEntity
+import com.example.data.model.MoodleCourseItemEntity
+import com.example.data.model.MoodleCourseSectionEntity
+import com.example.data.model.MoodleForumPostEntity
 import com.example.data.model.TaskCategory
 import com.example.data.model.TodoTaskEntity
 import com.example.domain.formatCourseDisplayLabel
@@ -17,11 +22,22 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
+data class MoodleCoursePortalParsed(
+    val course: MoodleCourseEntity,
+    val sections: List<MoodleCourseSectionEntity>,
+    val items: List<MoodleCourseItemEntity>,
+    val forumPosts: List<MoodleForumPostEntity>
+)
+
 data class MoodleFetchResult(
     val accountLabel: String,
     val tasks: List<TodoTaskEntity>,
     val materials: List<CourseMaterialEntity> = emptyList(),
-    val courses: List<String> = emptyList()
+    val courses: List<String> = emptyList(),
+    val coursePortals: List<MoodleCourseEntity> = emptyList(),
+    val courseSections: List<MoodleCourseSectionEntity> = emptyList(),
+    val courseItems: List<MoodleCourseItemEntity> = emptyList(),
+    val forumPosts: List<MoodleForumPostEntity> = emptyList()
 )
 
 class MoodleApiClient(
@@ -333,13 +349,77 @@ class MoodleApiClient(
                 }
             }
 
-            // 4. Teacher-uploaded course materials & resources (core_course_get_contents)
+            // 4. Fetch Moodle Pages & Forums (best-effort; skipped gracefully if school restricts API)
+            val pagesByCmId = mutableMapOf<Long, MoodlePageDto>()
+            val forumsByCourseId = mutableMapOf<Long, List<MoodleForumDto>>()
+            val discussionsByForumId = mutableMapOf<Long, List<MoodleForumDiscussionDto>>()
+
+            if (courses.isNotEmpty()) {
+                val courseIdsParams = mutableMapOf<String, String>()
+                courses.take(20).forEachIndexed { idx, course ->
+                    courseIdsParams["courseids[$idx]"] = course.id.toString()
+                }
+
+                runCatching {
+                    val pagesRaw = callMoodleFunction(cleanBase, token, "mod_page_get_pages_by_courses", courseIdsParams)
+                    checkMoodleError(pagesRaw)
+                    val pagesResp = moshi.adapter(MoodlePagesResponse::class.java).fromJson(pagesRaw)
+                    pagesResp?.pages.orEmpty().forEach { p ->
+                        p.coursemodule?.let { cmid -> pagesByCmId[cmid] = p }
+                    }
+                }
+
+                runCatching {
+                    val forumsRaw = callMoodleFunction(cleanBase, token, "mod_forum_get_forums_by_courses", courseIdsParams)
+                    checkMoodleError(forumsRaw)
+                    val forumListType = Types.newParameterizedType(List::class.java, MoodleForumDto::class.java)
+                    val forums = moshi.adapter<List<MoodleForumDto>>(forumListType).fromJson(forumsRaw).orEmpty()
+                    forumsByCourseId.putAll(forums.groupBy { it.course ?: 0L })
+
+                    val prioritizedForums = forums
+                        .sortedByDescending { isAnnouncementForumDto(it) }
+                        .take(24)
+                    val discAdapter = moshi.adapter(MoodleForumDiscussionsResponse::class.java)
+                    prioritizedForums.forEach { forum ->
+                        runCatching {
+                            val discRaw = callMoodleFunction(
+                                cleanBase,
+                                token,
+                                "mod_forum_get_forum_discussions",
+                                mapOf(
+                                    "forumid" to forum.id.toString(),
+                                    "perpage" to "10"
+                                )
+                            )
+                            checkMoodleError(discRaw)
+                            val discussions = discAdapter.fromJson(discRaw)?.discussions.orEmpty()
+                            if (discussions.isNotEmpty()) {
+                                discussionsByForumId[forum.id] = discussions
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Teacher-uploaded course materials & full course portal structure (core_course_get_contents)
             val collectedMaterials = mutableListOf<CourseMaterialEntity>()
+            val collectedPortals = mutableListOf<MoodleCourseEntity>()
+            val collectedSections = mutableListOf<MoodleCourseSectionEntity>()
+            val collectedItems = mutableListOf<MoodleCourseItemEntity>()
+            val collectedPosts = mutableListOf<MoodleForumPostEntity>()
+
+            val tasksByCmId = mutableMapOf<Long, TodoTaskEntity>()
+            collected.values.forEach { task ->
+                extractCmIdFromUrl(task.moodleUrl)?.let { cm ->
+                    tasksByCmId.putIfAbsent(cm, task)
+                }
+            }
+
             if (courses.isNotEmpty()) {
                 val sectionListType = Types.newParameterizedType(List::class.java, MoodleCourseSectionDto::class.java)
                 val sectionAdapter = moshi.adapter<List<MoodleCourseSectionDto>>(sectionListType)
                 courses.take(20).forEach { course ->
-                    runCatching {
+                    val sections = runCatching {
                         val contentsRaw = callMoodleFunction(
                             cleanBase,
                             token,
@@ -347,7 +427,10 @@ class MoodleApiClient(
                             mapOf("courseid" to course.id.toString())
                         )
                         checkMoodleError(contentsRaw)
-                        val sections = sectionAdapter.fromJson(contentsRaw).orEmpty()
+                        sectionAdapter.fromJson(contentsRaw).orEmpty()
+                    }.getOrDefault(emptyList())
+
+                    if (sections.isNotEmpty()) {
                         collectedMaterials += extractCourseMaterials(
                             baseUrl = cleanBase,
                             course = course,
@@ -355,6 +438,22 @@ class MoodleApiClient(
                             nowMillis = nowMillis
                         )
                     }
+
+                    val parsedPortal = extractCoursePortalData(
+                        baseUrl = cleanBase,
+                        course = course,
+                        sections = sections,
+                        forums = forumsByCourseId[course.id].orEmpty(),
+                        discussionsByForumId = discussionsByForumId,
+                        pagesByCourseModuleId = pagesByCmId,
+                        tasksByCmId = tasksByCmId,
+                        allCourseTasks = collected.values.toList(),
+                        nowMillis = nowMillis
+                    )
+                    collectedPortals += parsedPortal.course
+                    collectedSections += parsedPortal.sections
+                    collectedItems += parsedPortal.items
+                    collectedPosts += parsedPortal.forumPosts
                 }
             }
 
@@ -362,7 +461,11 @@ class MoodleApiClient(
                 accountLabel = accountLabel,
                 tasks = collected.values.toList(),
                 materials = collectedMaterials.distinctBy { it.id },
-                courses = courses.mapNotNull { formatCourseDisplayLabel(it.shortname, it.fullname) }.distinct()
+                courses = courses.mapNotNull { formatCourseDisplayLabel(it.shortname, it.fullname) }.distinct(),
+                coursePortals = collectedPortals.distinctBy { it.courseKey.lowercase() },
+                courseSections = collectedSections.distinctBy { it.id },
+                courseItems = collectedItems.distinctBy { it.id },
+                forumPosts = collectedPosts.distinctBy { it.id }
             )
         }
     }
@@ -402,6 +505,13 @@ class MoodleApiClient(
     }
 
     companion object {
+        private val companionMoshi: Moshi by lazy {
+            Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+        }
+
+        private val attachmentsListType =
+            Types.newParameterizedType(List::class.java, MoodleCourseAttachment::class.java)
+
         private val MATERIAL_MODULE_TYPES = setOf(
             "resource",
             "folder",
@@ -414,6 +524,252 @@ class MoodleApiClient(
             "glossary",
             "imscp"
         )
+
+        fun encodeAttachments(attachments: List<MoodleCourseAttachment>): String? {
+            if (attachments.isEmpty()) return null
+            return runCatching {
+                companionMoshi.adapter<List<MoodleCourseAttachment>>(attachmentsListType).toJson(attachments)
+            }.getOrNull()
+        }
+
+        fun decodeAttachments(json: String?): List<MoodleCourseAttachment> {
+            if (json.isNullOrBlank()) return emptyList()
+            return runCatching {
+                companionMoshi.adapter<List<MoodleCourseAttachment>>(attachmentsListType).fromJson(json).orEmpty()
+            }.getOrDefault(emptyList())
+        }
+
+        fun isAnnouncementForumDto(forum: MoodleForumDto): Boolean {
+            if (forum.type.equals("news", ignoreCase = true)) return true
+            val name = forum.name.orEmpty().lowercase()
+            return name.contains("announcement") ||
+                name.contains("news") ||
+                name.contains("公告") ||
+                name.contains("通知")
+        }
+
+        fun buildAuthenticatedMoodleUrl(
+            rawUrl: String?,
+            baseUrl: String?,
+            token: String?
+        ): String? {
+            val trimmed = rawUrl?.trim()?.takeIf { it.isNotBlank() } ?: return null
+            val tok = token?.trim()?.takeIf { it.isNotBlank() } ?: return trimmed
+            val parsed = trimmed.toHttpUrlOrNull() ?: return trimmed
+            if (!parsed.queryParameter("token").isNullOrBlank()) return trimmed
+
+            val lowerPath = parsed.encodedPath.lowercase()
+            val isPluginFile = lowerPath.contains("pluginfile.php")
+            if (!isPluginFile) return trimmed
+
+            val baseHost = baseUrl?.trim()?.takeIf { it.isNotBlank() }?.toHttpUrlOrNull()?.host
+            if (baseHost != null && !parsed.host.equals(baseHost, ignoreCase = true)) {
+                return trimmed
+            }
+
+            val finalUrl = if (lowerPath.contains("/pluginfile.php") && !lowerPath.contains("/webservice/pluginfile.php")) {
+                val newPath = parsed.encodedPath.replaceFirst(Regex("(?i)/pluginfile\\.php"), "/webservice/pluginfile.php")
+                parsed.newBuilder()
+                    .encodedPath(newPath)
+                    .addQueryParameter("token", tok)
+                    .build()
+            } else {
+                parsed.newBuilder()
+                    .addQueryParameter("token", tok)
+                    .build()
+            }
+            return finalUrl.toString()
+        }
+
+        fun extractCoursePortalData(
+            baseUrl: String,
+            course: MoodleCourseDto,
+            sections: List<MoodleCourseSectionDto>,
+            forums: List<MoodleForumDto> = emptyList(),
+            discussionsByForumId: Map<Long, List<MoodleForumDiscussionDto>> = emptyMap(),
+            pagesByCourseModuleId: Map<Long, MoodlePageDto> = emptyMap(),
+            tasksByCmId: Map<Long, TodoTaskEntity> = emptyMap(),
+            allCourseTasks: List<TodoTaskEntity> = emptyList(),
+            nowMillis: Long = System.currentTimeMillis()
+        ): MoodleCoursePortalParsed {
+            val cleanBase = baseUrl.trimEnd('/')
+            val courseKey = formatCourseDisplayLabel(course.shortname, course.fullname)
+                ?: course.fullname?.trim()?.takeIf { it.isNotBlank() }
+                ?: course.shortname?.trim()?.takeIf { it.isNotBlank() }
+                ?: "Course ${course.id}"
+            val fullName = course.fullname?.trim()?.takeIf { it.isNotBlank() }
+                ?: course.shortname?.trim()?.takeIf { it.isNotBlank() }
+                ?: courseKey
+
+            val courseEntity = MoodleCourseEntity(
+                courseKey = courseKey,
+                moodleCourseId = course.id,
+                shortName = course.shortname?.trim()?.takeIf { it.isNotBlank() },
+                fullName = fullName,
+                summaryText = formatRichHtmlToReadableText(course.summary),
+                courseUrl = "$cleanBase/course/view.php?id=${course.id}",
+                startDateMillis = course.startdate?.takeIf { it > 0L }?.let { toEpochMillis(it) },
+                endDateMillis = course.enddate?.takeIf { it > 0L }?.let { toEpochMillis(it) },
+                syncedAtMillis = nowMillis
+            )
+
+            val sectionEntities = mutableListOf<MoodleCourseSectionEntity>()
+            val itemEntities = mutableListOf<MoodleCourseItemEntity>()
+
+            sections.forEachIndexed { listIdx, sec ->
+                if (sec.visible == 0) return@forEachIndexed
+                val sectionIdx = sec.section ?: listIdx
+                val defaultTitle = if (sectionIdx == 0) "General" else "Section $sectionIdx"
+                val secTitle = sec.name?.trim()?.takeIf { it.isNotBlank() } ?: defaultTitle
+                val secSummary = formatRichHtmlToReadableText(sec.summary)
+                val sectionEntityId = "sec_${course.id}_${sec.id.takeIf { it > 0L } ?: sectionIdx}"
+
+                sectionEntities += MoodleCourseSectionEntity(
+                    id = sectionEntityId,
+                    courseKey = courseKey,
+                    moodleCourseId = course.id,
+                    sectionIndex = sectionIdx,
+                    title = secTitle,
+                    summaryText = secSummary,
+                    syncedAtMillis = nowMillis
+                )
+
+                sec.modules.forEachIndexed { modOrder, mod ->
+                    if (mod.visible == 0) return@forEachIndexed
+                    val modType = mod.modname?.lowercase()?.trim()?.ifBlank { "resource" } ?: "resource"
+                    val formattedDesc = formatRichHtmlToReadableText(mod.description)
+                    val matchedPage = pagesByCourseModuleId[mod.id]
+                    val pageContent = matchedPage?.let { page ->
+                        val introTxt = formatRichHtmlToReadableText(page.intro)
+                        val bodyTxt = formatRichHtmlToReadableText(page.content)
+                        listOfNotNull(introTxt, bodyTxt).distinct().joinToString("\n\n").takeIf { it.isNotBlank() }
+                    } ?: if (modType == "page") formattedDesc else null
+
+                    val fallbackTitleFromDesc = formattedDesc
+                        ?.lineSequence()
+                        ?.firstOrNull { it.isNotBlank() }
+                        ?.take(64)
+                    val primaryContent = mod.contents.firstOrNull { !it.filename.isNullOrBlank() }
+                        ?: mod.contents.firstOrNull()
+                    val title = mod.name?.trim()?.takeIf { it.isNotBlank() }
+                        ?: primaryContent?.filename?.trim()?.takeIf { it.isNotBlank() }
+                        ?: fallbackTitleFromDesc
+                        ?: modType.replaceFirstChar { it.uppercase() }
+
+                    val attachments = mod.contents.mapNotNull { c ->
+                        val fname = c.filename?.trim()?.takeIf { it.isNotBlank() }
+                            ?: c.fileurl?.substringAfterLast('/')?.substringBefore('?')?.takeIf { it.isNotBlank() }
+                            ?: return@mapNotNull null
+                        val tsSec = c.timecreated?.takeIf { it > 0L } ?: c.timemodified?.takeIf { it > 0L }
+                        MoodleCourseAttachment(
+                            fileName = fname,
+                            fileUrl = c.fileurl?.takeIf { it.isNotBlank() },
+                            fileSizeBytes = c.filesize?.takeIf { it > 0L },
+                            mimeType = c.mimetype?.takeIf { it.isNotBlank() },
+                            uploadedAtMillis = tsSec?.let { toEpochMillis(it) }
+                        )
+                    }
+
+                    val contentTimestampSec = mod.contents.mapNotNull { c ->
+                        c.timecreated?.takeIf { it > 0L } ?: c.timemodified?.takeIf { it > 0L }
+                    }.maxOrNull()
+                    val contentsInfoSec = mod.contentsinfo?.lastmodified?.takeIf { it > 0L }
+                    val moduleOwnSec = mod.timecreated?.takeIf { it > 0L }
+                        ?: mod.timemodified?.takeIf { it > 0L }
+                        ?: matchedPage?.timemodified?.takeIf { it > 0L }
+                    val moduleDateTimestampSec = mod.dates
+                        .firstOrNull { (it.timestamp ?: 0L) > 0L && !it.label.orEmpty().contains("due", ignoreCase = true) }
+                        ?.timestamp
+                    val rawPosted = contentTimestampSec ?: contentsInfoSec ?: moduleOwnSec ?: moduleDateTimestampSec
+                    val postedAtMillis = rawPosted?.let { toEpochMillis(it) }
+
+                    val moduleDueSec = mod.dates
+                        .firstOrNull { (it.timestamp ?: 0L) > 0L && it.label.orEmpty().let { lbl -> lbl.contains("due", true) || lbl.contains("close", true) || lbl.contains("截止") } }
+                        ?.timestamp
+
+                    val linkedTask = tasksByCmId[mod.id]
+                        ?: allCourseTasks.firstOrNull { t ->
+                            val tCourse = formatCourseDisplayLabel(t.courseCode, t.courseName)
+                            (tCourse.equals(courseKey, ignoreCase = true) || t.courseCode.equals(course.shortname, ignoreCase = true)) &&
+                                t.title.equals(title, ignoreCase = true)
+                        }
+
+                    val primaryFileUrl = primaryContent?.fileurl?.takeIf { it.isNotBlank() }
+                    val cleanUrl = mod.url?.takeIf { it.isNotBlank() }
+                        ?: primaryFileUrl
+                        ?: if (modType == "label") null else "$cleanBase/course/view.php?id=${course.id}"
+                    val totalBytes = mod.contents.sumOf { (it.filesize ?: 0L).coerceAtLeast(0L) }
+                        .takeIf { it > 0L }
+
+                    itemEntities += MoodleCourseItemEntity(
+                        id = "item_${course.id}_${mod.id}",
+                        sectionId = sectionEntityId,
+                        courseKey = courseKey,
+                        moodleCourseId = course.id,
+                        moodleModuleId = mod.id,
+                        sectionIndex = sectionIdx,
+                        sortOrder = modOrder,
+                        title = title,
+                        moduleType = modType,
+                        descriptionText = formattedDesc,
+                        pageContentText = pageContent,
+                        url = cleanUrl,
+                        primaryFileUrl = primaryFileUrl,
+                        primaryFileName = primaryContent?.filename?.takeIf { it.isNotBlank() },
+                        fileSizeBytes = totalBytes,
+                        mimeType = primaryContent?.mimetype?.takeIf { it.isNotBlank() },
+                        attachmentsJson = encodeAttachments(attachments),
+                        postedAtMillis = postedAtMillis,
+                        dueAtMillis = linkedTask?.dueEpochMillis ?: moduleDueSec?.let { toEpochMillis(it) },
+                        linkedTaskId = linkedTask?.id,
+                        isCompleted = linkedTask?.isCompleted ?: false
+                    )
+                }
+            }
+
+            val forumPosts = mutableListOf<MoodleForumPostEntity>()
+            forums.forEach { forum ->
+                val isAnnouncement = isAnnouncementForumDto(forum)
+                val forumTitle = forum.name?.trim()?.takeIf { it.isNotBlank() }
+                    ?: if (isAnnouncement) "Announcements" else "Forum"
+                val discussions = discussionsByForumId[forum.id].orEmpty()
+                discussions.forEach { d ->
+                    val discId = d.discussion?.takeIf { it > 0L } ?: d.id
+                    val subject = d.subject?.trim()?.takeIf { it.isNotBlank() }
+                        ?: d.name?.trim()?.takeIf { it.isNotBlank() }
+                        ?: return@forEach
+                    val tsSec = d.timemodified?.takeIf { it > 0L } ?: d.created?.takeIf { it > 0L } ?: 0L
+                    forumPosts += MoodleForumPostEntity(
+                        id = "post_${course.id}_${forum.id}_$discId",
+                        courseKey = courseKey,
+                        moodleCourseId = course.id,
+                        forumId = forum.id,
+                        forumName = forumTitle,
+                        isAnnouncementForum = isAnnouncement,
+                        discussionId = discId,
+                        subject = subject,
+                        messageText = formatRichHtmlToReadableText(d.message),
+                        authorName = d.userfullname?.trim()?.takeIf { it.isNotBlank() },
+                        pinned = d.pinned == true,
+                        createdAtMillis = if (tsSec > 0L) toEpochMillis(tsSec) else 0L,
+                        url = "$cleanBase/mod/forum/discuss.php?d=$discId"
+                    )
+                }
+            }
+
+            return MoodleCoursePortalParsed(
+                course = courseEntity,
+                sections = sectionEntities.sortedBy { it.sectionIndex },
+                items = itemEntities.sortedWith(compareBy({ it.sectionIndex }, { it.sortOrder })),
+                forumPosts = forumPosts.sortedWith(
+                    compareByDescending<MoodleForumPostEntity> { it.pinned }
+                        .thenByDescending { it.isAnnouncementForum }
+                        .thenByDescending { it.createdAtMillis }
+                )
+            )
+        }
+
+        private fun toEpochMillis(ts: Long): Long = if (ts > 10_000_000_000L) ts else ts * 1000L
 
         fun extractCourseMaterials(
             baseUrl: String,
@@ -588,11 +944,54 @@ class MoodleApiClient(
             return "${c.take(12)}_${t.take(24)}".ifBlank { UUID.randomUUID().toString() }
         }
 
+        fun formatRichHtmlToReadableText(html: String?): String? {
+            if (html.isNullOrBlank()) return null
+            val structured = html
+                .replace(Regex("(?i)<br\\s*/?>"), "\n")
+                .replace(Regex("(?i)</(p|div|h[1-6]|tr|blockquote)>"), "\n\n")
+                .replace(Regex("(?i)<li[^>]*>"), "\n• ")
+                .replace(Regex("(?i)</li>"), "")
+                .replace(Regex("(?i)</?(b|strong|i|em|u|span|a|code|small|sub|sup)(\\s+[^>]*)?>"), "")
+                .replace(Regex("<[^>]*>"), " ")
+                .replace("&nbsp;", " ")
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&ldquo;", "“")
+                .replace("&rdquo;", "”")
+                .replace("&mdash;", "—")
+            val cleanedLines = structured
+                .lines()
+                .map { line -> line.replace(Regex("[ \\t\\x0B\\f\\r]+"), " ").trim() }
+            val result = buildString {
+                var blankRun = 0
+                for (line in cleanedLines) {
+                    if (line.isEmpty()) {
+                        blankRun++
+                        if (blankRun == 1 && isNotEmpty()) {
+                            append('\n')
+                        }
+                    } else {
+                        blankRun = 0
+                        if (isNotEmpty()) append('\n')
+                        append(line)
+                    }
+                }
+            }.trim()
+            return result.takeIf { it.isNotBlank() }
+        }
+
         fun stripHtml(html: String?): String? {
             if (html.isNullOrBlank()) return null
             return html.replace(Regex("<[^>]*>"), " ")
                 .replace("&nbsp;", " ")
                 .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
                 .replace(Regex("\\s+"), " ")
                 .trim()
                 .takeIf { it.isNotBlank() }

@@ -221,7 +221,43 @@ val ZhTwStrings = ZhCnStrings.copy(
     widgetTodayDateSubtitle = { date, week -> "$date · 第${week}週" },
     widgetTodayMaterialBadge = "課件資料",
     widgetTodayEmptyTitle = "今日暫無截止作業或新課件",
-    widgetTodayEmptyBody = "點擊右上角進入課程日曆或立即重新整理"
+    widgetTodayEmptyBody = "點擊右上角進入課程日曆或立即重新整理",
+    coursePortal = ZhCnStrings.coursePortal.copy(
+        navCourses = "課程",
+        showCoursesTabTitle = "底部導覽顯示「課程」分頁",
+        showCoursesTabDesc = "開啟時作為第 4 頁支援左右滑動；關閉後保留 3 頁並在待辦頁提供懸浮課程入口",
+        coursesPortalTitle = "本學期課程",
+        coursesPortalSubtitle = "點擊課程進入原生版 Moodle 主頁，瀏覽公告、每週版塊、講義與作業",
+        coursesManageSemesterBtn = "管理選課",
+        coursesEmptyTitle = "暫無本學期課程",
+        coursesEmptyBody = "連結學校 Moodle 並同步後，本學期課程將自動匯集於此。",
+        coursesHiddenEmptyTitle = "目前已隱藏全部課程",
+        coursesHiddenEmptyBody = "你已在「本學期課程篩選」取消勾選所有課程，可點擊下方按鈕恢復。",
+        coursesStatsAnnouncements = { n -> "公告 $n" },
+        coursesStatsSections = { n -> "版塊 $n" },
+        coursesStatsMaterials = { n -> "資料 $n" },
+        coursesStatsPendingTasks = { n -> "待辦 $n" },
+        coursesLatestNoticePrefix = "最新消息：",
+        courseOpenOriginalWebBtn = "開啟原網頁",
+        courseFilterAll = "全部",
+        courseFilterAnnouncements = "公告論壇",
+        courseFilterMaterials = "課件資料",
+        courseFilterTasks = "作業測驗",
+        courseExpandAllBtn = "展開全部",
+        courseCollapseAllBtn = "收起全部",
+        courseAnnouncementsHeader = "課程公告與論壇最新貼文",
+        coursePinnedBadge = "置頂",
+        courseAnnouncementBadge = "課程公告",
+        courseNoAnnouncementsHint = "暫無已同步的論壇貼文；可點擊上方「開啟原網頁」直接檢視學校論壇。",
+        courseOpenPostInWeb = "於 Moodle 檢視原貼文",
+        courseSectionsEmptyHint = "該課程暫未同步詳細版塊結構，可點擊右上角重新整理或開啟 Moodle 原網頁。",
+        courseReadFullPageBtn = "閱讀全文",
+        courseDownloadOpenBtn = "開啟 / 下載",
+        courseFilesCountLabel = { n -> "共 $n 個附件" },
+        courseLabelBadge = "課程說明",
+        coursePageBadge = "教學頁面",
+        courseForumBadge = "討論區"
+    )
 )
 
 val JaStrings = EnStrings.copy(
@@ -426,7 +462,25 @@ val JaStrings = EnStrings.copy(
     widgetTodayTitle = "今日の課題・配布資料",
     widgetTodayDateSubtitle = { date, week -> "$date · 第${week}週" },
     widgetTodayMaterialBadge = "配布資料",
-    widgetTodayEmptyTitle = "今日の締切・新着資料はありません"
+    widgetTodayEmptyTitle = "今日の締切・新着資料はありません",
+    coursePortal = EnStrings.coursePortal.copy(
+        navCourses = "科目",
+        showCoursesTabTitle = "下部バーに「科目」タブを表示",
+        showCoursesTabDesc = "ONで4タブ切替、OFFで3タブ＋ToDo画面にフローティング科目ボタンを表示",
+        coursesPortalTitle = "今学期の科目",
+        coursesPortalSubtitle = "科目をタップしてMoodleのお知らせ・週別教材・課題をネイティブ表示",
+        coursesManageSemesterBtn = "履修管理",
+        courseOpenOriginalWebBtn = "Moodle Web",
+        courseFilterAll = "すべて",
+        courseFilterAnnouncements = "お知らせ",
+        courseFilterMaterials = "教材・資料",
+        courseFilterTasks = "課題・テスト",
+        courseExpandAllBtn = "すべて展開",
+        courseCollapseAllBtn = "すべて閉じる",
+        courseAnnouncementsHeader = "お知らせ・フォーラム最新投稿",
+        courseReadFullPageBtn = "全文を読む",
+        courseDownloadOpenBtn = "開く / ダウンロード"
+    )
 )
 
 val KoStrings = EnStrings.copy(
@@ -565,7 +619,22 @@ val KoStrings = EnStrings.copy(
     widgetCountdownStatsLine = { pending, soon, overdue -> "남음 $pending · 임박 $soon · 초과 $overdue" },
     widgetTodayTitle = "오늘의 과제 및 자료",
     widgetTodayDateSubtitle = { date, week -> "$date · ${week}주차" },
-    widgetTodayMaterialBadge = "강의자료"
+    widgetTodayMaterialBadge = "강의자료",
+    coursePortal = EnStrings.coursePortal.copy(
+        navCourses = "과목",
+        showCoursesTabTitle = "하단 바에 '과목' 탭 표시",
+        showCoursesTabDesc = "켜면 4개 탭 스와이프, 끄면 3개 탭 + 할 일 화면 플로팅 과목 버튼 사용",
+        coursesPortalTitle = "이번 학기 과목",
+        coursesManageSemesterBtn = "수강 관리",
+        courseOpenOriginalWebBtn = "Moodle 웹",
+        courseFilterAll = "전체",
+        courseFilterAnnouncements = "공지/포럼",
+        courseFilterMaterials = "강의자료",
+        courseFilterTasks = "과제/퀴즈",
+        courseAnnouncementsHeader = "과목 공지 및 최신 포럼 글",
+        courseReadFullPageBtn = "전체 읽기",
+        courseDownloadOpenBtn = "열기 / 다운로드"
+    )
 )
 
 val EsStrings = EnStrings.copy(
@@ -671,7 +740,18 @@ val EsStrings = EnStrings.copy(
     backLabel = "Volver",
     widgetUpcomingTitle = "Tareas Próximas",
     widgetTodayTitle = "Hoy y Materiales",
-    widgetTodayMaterialBadge = "Material"
+    widgetTodayMaterialBadge = "Material",
+    coursePortal = EnStrings.coursePortal.copy(
+        navCourses = "Cursos",
+        showCoursesTabTitle = "Mostrar pestaña Cursos en barra inferior",
+        coursesPortalTitle = "Cursos del Semestre",
+        coursesManageSemesterBtn = "Gestionar",
+        courseOpenOriginalWebBtn = "Web Moodle",
+        courseFilterAll = "Todo",
+        courseFilterAnnouncements = "Avisos y Foro",
+        courseFilterMaterials = "Materiales",
+        courseFilterTasks = "Tareas"
+    )
 )
 
 val FrStrings = EnStrings.copy(
@@ -777,7 +857,18 @@ val FrStrings = EnStrings.copy(
     backLabel = "Retour",
     widgetUpcomingTitle = "Tâches à venir",
     widgetTodayTitle = "Aujourd'hui & Supports",
-    widgetTodayMaterialBadge = "Support"
+    widgetTodayMaterialBadge = "Support",
+    coursePortal = EnStrings.coursePortal.copy(
+        navCourses = "Cours",
+        showCoursesTabTitle = "Afficher l'onglet Cours dans la barre inférieure",
+        coursesPortalTitle = "Cours du Semestre",
+        coursesManageSemesterBtn = "Gérer",
+        courseOpenOriginalWebBtn = "Web Moodle",
+        courseFilterAll = "Tout",
+        courseFilterAnnouncements = "Annonces",
+        courseFilterMaterials = "Supports",
+        courseFilterTasks = "Devoirs"
+    )
 )
 
 val DeStrings = EnStrings.copy(
@@ -883,5 +974,16 @@ val DeStrings = EnStrings.copy(
     backLabel = "Zurück",
     widgetUpcomingTitle = "Anstehende Aufgaben",
     widgetTodayTitle = "Heute & Materialien",
-    widgetTodayMaterialBadge = "Material"
+    widgetTodayMaterialBadge = "Material",
+    coursePortal = EnStrings.coursePortal.copy(
+        navCourses = "Kurse",
+        showCoursesTabTitle = "Tab „Kurse“ in unterer Leiste anzeigen",
+        coursesPortalTitle = "Semesterkurse",
+        coursesManageSemesterBtn = "Verwalten",
+        courseOpenOriginalWebBtn = "Moodle Web",
+        courseFilterAll = "Alle",
+        courseFilterAnnouncements = "Ankündigungen",
+        courseFilterMaterials = "Materialien",
+        courseFilterTasks = "Aufgaben"
+    )
 )

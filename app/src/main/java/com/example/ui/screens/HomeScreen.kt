@@ -133,6 +133,7 @@ fun HomeScreen(
     onSyncNow: () -> Unit,
     onOpenMoodleSyncSettings: () -> Unit,
     onOpenSemesterCourses: () -> Unit,
+    onOpenCoursesPortal: () -> Unit = {},
     onToggleLightDark: (Boolean) -> Unit,
     extraBottomPadding: Dp = 0.dp,
     fabBottomOffset: Dp = 20.dp + extraBottomPadding,
@@ -511,6 +512,55 @@ fun HomeScreen(
                             )
                         )
                     }
+                }
+            }
+        }
+
+        if (!uiState.settings.showCoursesTabInBottomNav) {
+            FloatingActionButton(
+                onClick = onOpenCoursesPortal,
+                shape = visual.cornerShape,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 20.dp, bottom = fabBottomOffset + 68.dp)
+                    .then(
+                        if (isGlass) {
+                            Modifier.border(
+                                width = 1.2.dp,
+                                brush = Brush.linearGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.85f),
+                                        Color.White.copy(alpha = 0.22f)
+                                    )
+                                ),
+                                shape = visual.cornerShape
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .testTag("home_floating_courses_btn"),
+                containerColor = if (isGlass) {
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer
+                },
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                        contentDescription = strings.navCourses,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = strings.navCourses,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                    )
                 }
             }
         }

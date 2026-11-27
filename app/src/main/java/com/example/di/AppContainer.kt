@@ -20,7 +20,8 @@ class AppContainer(context: Context) {
             todoDao = database.todoDao(),
             materialDao = database.courseMaterialDao(),
             prefs = preferencesRepository,
-            moodleClient = moodleApiClient
+            moodleClient = moodleApiClient,
+            portalDao = database.moodleCoursePortalDao()
         )
     }
 
@@ -30,6 +31,7 @@ class AppContainer(context: Context) {
             materialDao = database.courseMaterialDao(),
             prefs = preferencesRepository,
             syncEngine = syncEngine,
+            portalDao = database.moodleCoursePortalDao(),
             onDataChanged = { WidgetUpdater.refreshAll(appContext) }
         )
     }

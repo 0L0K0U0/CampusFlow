@@ -144,6 +144,7 @@ fun SettingsScreen(
     onChangeGlassIntensity: (Float) -> Unit,
     onChangeCornerRadius: (Float) -> Unit,
     onToggleCollapseNavOnScroll: (Boolean) -> Unit,
+    onToggleShowCoursesTab: (Boolean) -> Unit,
     onSelectBackgroundPreset: (BackgroundPreset) -> Unit,
     onPickCustomBackgroundUri: (Uri) -> Unit,
     onClearCustomBackground: () -> Unit,
@@ -901,6 +902,35 @@ fun SettingsScreen(
                                     checked = uiState.settings.collapseNavOnScroll,
                                     onCheckedChange = onToggleCollapseNavOnScroll,
                                     modifier = Modifier.testTag("collapse_nav_switch")
+                                )
+                            }
+
+                            HorizontalDivider()
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 12.dp)
+                                ) {
+                                    Text(
+                                        text = strings.showCoursesTabTitle,
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = strings.showCoursesTabDesc,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = uiState.settings.showCoursesTabInBottomNav,
+                                    onCheckedChange = onToggleShowCoursesTab,
+                                    modifier = Modifier.testTag("show_courses_tab_switch")
                                 )
                             }
                         }

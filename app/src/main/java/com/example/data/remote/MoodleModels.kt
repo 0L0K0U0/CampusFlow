@@ -25,6 +25,7 @@ data class MoodleCourseDto(
     val id: Long,
     val shortname: String? = null,
     val fullname: String? = null,
+    val summary: String? = null,
     val startdate: Long? = null,
     val enddate: Long? = null,
     val timemodified: Long? = null,
@@ -189,6 +190,54 @@ data class MoodleModuleContentDto(
 data class MoodleModuleDateDto(
     val label: String? = null,
     val timestamp: Long? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class MoodleForumDto(
+    val id: Long = 0L,
+    val course: Long? = null,
+    val type: String? = null,
+    val name: String? = null,
+    val intro: String? = null,
+    val cmid: Long? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class MoodleForumDiscussionsResponse(
+    val discussions: List<MoodleForumDiscussionDto> = emptyList(),
+    val exception: String? = null,
+    val message: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class MoodleForumDiscussionDto(
+    val id: Long = 0L,
+    val discussion: Long? = null,
+    val name: String? = null,
+    val subject: String? = null,
+    val message: String? = null,
+    val userfullname: String? = null,
+    val created: Long? = null,
+    val timemodified: Long? = null,
+    val pinned: Boolean? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class MoodlePagesResponse(
+    val pages: List<MoodlePageDto> = emptyList(),
+    val exception: String? = null,
+    val message: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class MoodlePageDto(
+    val id: Long = 0L,
+    val coursemodule: Long? = null,
+    val course: Long? = null,
+    val name: String? = null,
+    val intro: String? = null,
+    val content: String? = null,
+    val timemodified: Long? = null
 )
 
 @JsonClass(generateAdapter = true)

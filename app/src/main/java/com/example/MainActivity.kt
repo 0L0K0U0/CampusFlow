@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -39,9 +40,11 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -77,14 +80,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.data.model.UiStyle
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.screens.AccountGuideScreen
 import com.example.ui.screens.CalendarScreen
+import com.example.ui.screens.CourseMoodleDetailScreen
+import com.example.ui.screens.CoursesScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MoodleLoginScreen
 import com.example.ui.screens.SemesterCoursesScreen
@@ -110,10 +117,15 @@ object AppRoutes {
     const val MAIN = "main"
     const val TASKS = "tasks"
     const val CALENDAR = "calendar"
+    const val COURSES = "courses"
     const val SETTINGS = "settings"
     const val GUIDE = "guide"
     const val MOODLE_LOGIN = "moodle_login"
     const val SEMESTER_COURSES = "semester_courses"
+    const val COURSE_DETAIL = "course_detail?courseKey={courseKey}"
+
+    fun courseDetailRoute(courseKey: String): String =
+        "course_detail?courseKey=${Uri.encode(courseKey)}"
 }
 
 class MainActivity : ComponentActivity() {
@@ -199,8 +211,28 @@ fun CampusFlowRoot(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: AppRoutes.MAIN
 
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
+    val showCoursesTab = uiState.settings.showCoursesTabInBottomNav
+    val settingsPageIndex = if (showCoursesTab) 3 else 2
+    val tabCount = if (showCoursesTab) 4 else 3
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabCount })
     val coroutineScope = rememberCoroutineScope()
+
+    var previousShowCoursesTab by remember { mutableStateOf(showCoursesTab) }
+    LaunchedEffect(showCoursesTab) {
+        if (previousShowCoursesTab != showCoursesTab) {
+            val prevSettingsIndex = if (previousShowCoursesTab) 3 else 2
+            val current = pagerState.currentPage
+            val target = when {
+                current == prevSettingsIndex -> settingsPageIndex
+                !showCoursesTab && current >= 2 -> settingsPageIndex
+                else -> current.coerceAtMost(tabCount - 1)
+            }
+            previousShowCoursesTab = showCoursesTab
+            if (target != pagerState.currentPage) {
+                pagerState.scrollToPage(target)
+            }
+        }
+    }
 
     var isNavCollapsed by remember { mutableStateOf(false) }
     var scrollToSyncSignal by remember { mutableStateOf(false) }
@@ -217,7 +249,7 @@ fun CampusFlowRoot(
             WidgetIntents.DEST_CALENDAR -> pagerState.animateScrollToPage(1)
             WidgetIntents.DEST_SETTINGS_SYNC -> {
                 scrollToSyncSignal = true
-                pagerState.animateScrollToPage(2)
+                pagerState.animateScrollToPage(settingsPageIndex)
             }
             WidgetIntents.DEST_QUICK_ADD -> {
                 pagerState.animateScrollToPage(0)
@@ -257,11 +289,18 @@ fun CampusFlowRoot(
         }
     }
 
-    val navItems = listOf(
-        MainTabSpec(AppRoutes.TASKS, 0, strings.navTasks, Icons.Filled.Checklist, Icons.Outlined.Checklist),
-        MainTabSpec(AppRoutes.CALENDAR, 1, strings.navCalendar, Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
-        MainTabSpec(AppRoutes.SETTINGS, 2, strings.navSettings, Icons.Filled.Settings, Icons.Outlined.Settings)
-    )
+    val navItems = remember(showCoursesTab, strings) {
+        buildList {
+            add(MainTabSpec(AppRoutes.TASKS, 0, strings.navTasks, Icons.Filled.Checklist, Icons.Outlined.Checklist))
+            add(MainTabSpec(AppRoutes.CALENDAR, 1, strings.navCalendar, Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth))
+            if (showCoursesTab) {
+                add(MainTabSpec(AppRoutes.COURSES, 2, strings.navCourses, Icons.Filled.School, Icons.Outlined.School))
+                add(MainTabSpec(AppRoutes.SETTINGS, 3, strings.navSettings, Icons.Filled.Settings, Icons.Outlined.Settings))
+            } else {
+                add(MainTabSpec(AppRoutes.SETTINGS, 2, strings.navSettings, Icons.Filled.Settings, Icons.Outlined.Settings))
+            }
+        }
+    }
 
     val navigateToPage: (Int) -> Unit = { targetPage ->
         isNavCollapsed = false
@@ -269,7 +308,7 @@ fun CampusFlowRoot(
             navController.popBackStack(AppRoutes.MAIN, inclusive = false)
         }
         coroutineScope.launch {
-            pagerState.animateScrollToPage(targetPage)
+            pagerState.animateScrollToPage(targetPage.coerceIn(0, tabCount - 1))
         }
     }
 
@@ -281,7 +320,9 @@ fun CampusFlowRoot(
             val useRail = maxWidth >= 600.dp
             val isSubScreen = currentRoute == AppRoutes.GUIDE ||
                 currentRoute == AppRoutes.MOODLE_LOGIN ||
-                currentRoute == AppRoutes.SEMESTER_COURSES
+                currentRoute == AppRoutes.SEMESTER_COURSES ||
+                currentRoute == AppRoutes.COURSES ||
+                currentRoute.startsWith("course_detail")
             val showBottomBar = !useRail && !isSubScreen
             val effectiveCollapsed = showBottomBar && isNavCollapsed && uiState.settings.collapseNavOnScroll
             val dockOverlapPadding = if (showBottomBar) 92.dp else 0.dp
@@ -389,8 +430,8 @@ fun CampusFlowRoot(
                                             .fillMaxSize()
                                             .testTag("main_horizontal_pager")
                                     ) { page ->
-                                        when (page) {
-                                            0 -> HomeScreen(
+                                        when {
+                                            page == 0 -> HomeScreen(
                                                 uiState = uiState,
                                                 onToggleComplete = viewModel::toggleTaskCompletion,
                                                 onAddManualTask = viewModel::addManualTask,
@@ -405,10 +446,13 @@ fun CampusFlowRoot(
                                                 onSyncNow = viewModel::syncNow,
                                                 onOpenMoodleSyncSettings = {
                                                     scrollToSyncSignal = true
-                                                    navigateToPage(2)
+                                                    navigateToPage(settingsPageIndex)
                                                 },
                                                 onOpenSemesterCourses = {
                                                     navController.navigate(AppRoutes.SEMESTER_COURSES)
+                                                },
+                                                onOpenCoursesPortal = {
+                                                    navController.navigate(AppRoutes.COURSES)
                                                 },
                                                 onToggleLightDark = viewModel::toggleLightDarkMode,
                                                 extraBottomPadding = dockOverlapPadding,
@@ -424,7 +468,7 @@ fun CampusFlowRoot(
                                                 onConsumeTaskDetailSignal = { homeOpenTaskIdSignal = null }
                                             )
 
-                                            1 -> CalendarScreen(
+                                            page == 1 -> CalendarScreen(
                                                 uiState = uiState,
                                                 onToggleComplete = viewModel::toggleTaskCompletion,
                                                 onUpdateManualTask = viewModel::updateManualTask,
@@ -438,6 +482,27 @@ fun CampusFlowRoot(
                                                 }
                                             )
 
+                                            showCoursesTab && page == 2 -> CoursesScreen(
+                                                uiState = uiState,
+                                                onOpenCourseDetail = { courseKey ->
+                                                    navController.navigate(AppRoutes.courseDetailRoute(courseKey))
+                                                },
+                                                onOpenManageSemesterCourses = {
+                                                    navController.navigate(AppRoutes.SEMESTER_COURSES)
+                                                },
+                                                onOpenMoodleSyncSettings = {
+                                                    scrollToSyncSignal = true
+                                                    navigateToPage(settingsPageIndex)
+                                                },
+                                                onSyncNow = viewModel::syncNow,
+                                                extraBottomPadding = dockOverlapPadding,
+                                                onScrollCollapseChange = { collapsed ->
+                                                    if (pagerState.currentPage == 2 && uiState.settings.collapseNavOnScroll) {
+                                                        isNavCollapsed = collapsed
+                                                    }
+                                                }
+                                            )
+
                                             else -> SettingsScreen(
                                                 uiState = uiState,
                                                 onSelectLanguage = viewModel::setLanguage,
@@ -446,6 +511,7 @@ fun CampusFlowRoot(
                                                 onChangeGlassIntensity = viewModel::setGlassIntensity,
                                                 onChangeCornerRadius = viewModel::setCornerRadiusDp,
                                                 onToggleCollapseNavOnScroll = viewModel::setCollapseNavOnScroll,
+                                                onToggleShowCoursesTab = viewModel::setShowCoursesTabInBottomNav,
                                                 onSelectBackgroundPreset = viewModel::setBackgroundPreset,
                                                 onPickCustomBackgroundUri = viewModel::importCustomBackgroundImage,
                                                 onClearCustomBackground = viewModel::clearCustomBackgroundImage,
@@ -471,7 +537,7 @@ fun CampusFlowRoot(
                                                 onConsumeScrollToSyncSignal = { scrollToSyncSignal = false },
                                                 extraBottomPadding = dockOverlapPadding,
                                                 onScrollCollapseChange = { collapsed ->
-                                                    if (pagerState.currentPage == 2 && uiState.settings.collapseNavOnScroll) {
+                                                    if (pagerState.currentPage == settingsPageIndex && uiState.settings.collapseNavOnScroll) {
                                                         isNavCollapsed = collapsed
                                                     }
                                                 }
@@ -557,6 +623,79 @@ fun CampusFlowRoot(
                                             navController.popBackStack()
                                             navController.navigate(AppRoutes.MOODLE_LOGIN)
                                         },
+                                        onOpenCoursePortal = { courseKey ->
+                                            navController.navigate(AppRoutes.courseDetailRoute(courseKey))
+                                        },
+                                        onBack = { navController.popBackStack() }
+                                    )
+                                }
+                                composable(
+                                    route = AppRoutes.COURSES,
+                                    enterTransition = {
+                                        slideInHorizontally(initialOffsetX = { it / 4 }, animationSpec = tween(240)) +
+                                            fadeIn(tween(240))
+                                    },
+                                    exitTransition = {
+                                        slideOutHorizontally(targetOffsetX = { it / 4 }, animationSpec = tween(200)) +
+                                            fadeOut(tween(200))
+                                    },
+                                    popEnterTransition = {
+                                        fadeIn(tween(200))
+                                    },
+                                    popExitTransition = {
+                                        slideOutHorizontally(targetOffsetX = { it / 4 }, animationSpec = tween(200)) +
+                                            fadeOut(tween(200))
+                                    }
+                                ) {
+                                    CoursesScreen(
+                                        uiState = uiState,
+                                        onOpenCourseDetail = { courseKey ->
+                                            navController.navigate(AppRoutes.courseDetailRoute(courseKey))
+                                        },
+                                        onOpenManageSemesterCourses = {
+                                            navController.navigate(AppRoutes.SEMESTER_COURSES)
+                                        },
+                                        onOpenMoodleSyncSettings = {
+                                            navController.popBackStack(AppRoutes.MAIN, inclusive = false)
+                                            scrollToSyncSignal = true
+                                            navigateToPage(settingsPageIndex)
+                                        },
+                                        onSyncNow = viewModel::syncNow,
+                                        onBack = { navController.popBackStack() }
+                                    )
+                                }
+                                composable(
+                                    route = AppRoutes.COURSE_DETAIL,
+                                    arguments = listOf(
+                                        navArgument("courseKey") {
+                                            type = NavType.StringType
+                                            defaultValue = ""
+                                        }
+                                    ),
+                                    enterTransition = {
+                                        slideInHorizontally(initialOffsetX = { it / 4 }, animationSpec = tween(240)) +
+                                            fadeIn(tween(240))
+                                    },
+                                    exitTransition = {
+                                        slideOutHorizontally(targetOffsetX = { it / 4 }, animationSpec = tween(200)) +
+                                            fadeOut(tween(200))
+                                    },
+                                    popEnterTransition = {
+                                        fadeIn(tween(200))
+                                    },
+                                    popExitTransition = {
+                                        slideOutHorizontally(targetOffsetX = { it / 4 }, animationSpec = tween(200)) +
+                                            fadeOut(tween(200))
+                                    }
+                                ) { backStackEntry ->
+                                    val argCourseKey = backStackEntry.arguments?.getString("courseKey").orEmpty()
+                                    CourseMoodleDetailScreen(
+                                        courseKey = argCourseKey,
+                                        uiState = uiState,
+                                        onToggleTaskComplete = viewModel::toggleTaskCompletion,
+                                        onUpdateManualTask = viewModel::updateManualTask,
+                                        onDeleteTask = viewModel::deleteTask,
+                                        onSyncNow = viewModel::syncNow,
                                         onBack = { navController.popBackStack() }
                                     )
                                 }
@@ -574,8 +713,9 @@ fun CampusFlowRoot(
                             contentAlignment = Alignment.BottomEnd
                         ) {
                             val expandedWidth = maxWidth
+                            val collapsedDockWidth = if (navItems.size >= 4) 204.dp else 168.dp
                             val dockWidth by animateDpAsState(
-                                targetValue = if (effectiveCollapsed) 168.dp else expandedWidth,
+                                targetValue = if (effectiveCollapsed) collapsedDockWidth else expandedWidth,
                                 animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
                                 label = "dockWidth"
                             )

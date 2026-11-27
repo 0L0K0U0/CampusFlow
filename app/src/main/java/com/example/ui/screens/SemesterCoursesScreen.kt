@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -51,6 +52,7 @@ fun SemesterCoursesScreen(
     onToggleSemesterCourse: (String, Boolean) -> Unit,
     onSelectAllSemesterCourses: () -> Unit,
     onOpenMoodleLogin: () -> Unit,
+    onOpenCoursePortal: ((String) -> Unit)? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -220,6 +222,11 @@ fun SemesterCoursesScreen(
                         courseLabel = course,
                         selected = isSelected,
                         onToggle = { onToggleSemesterCourse(course, !isSelected) },
+                        onOpenPortal = if (isSelected && onOpenCoursePortal != null) {
+                            { onOpenCoursePortal(course) }
+                        } else {
+                            null
+                        },
                         modifier = Modifier.testTag("semester_course_$course")
                     )
                 }
@@ -233,6 +240,7 @@ private fun SemesterCourseRow(
     courseLabel: String,
     selected: Boolean,
     onToggle: () -> Unit,
+    onOpenPortal: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val visual = LocalCampusVisualConfig.current
@@ -284,6 +292,19 @@ private fun SemesterCourseRow(
                 tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                 modifier = Modifier.size(18.dp)
             )
+            if (onOpenPortal != null) {
+                IconButton(
+                    onClick = onOpenPortal,
+                    modifier = Modifier.testTag("semester_open_portal_$courseLabel")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = courseLabel,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
     }
 }

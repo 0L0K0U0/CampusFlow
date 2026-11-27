@@ -60,11 +60,48 @@ fun resolveEffectiveLanguage(
     }
 }
 
+data class CoursePortalStrings(
+    val navCourses: String,
+    val showCoursesTabTitle: String,
+    val showCoursesTabDesc: String,
+    val coursesPortalTitle: String,
+    val coursesPortalSubtitle: String,
+    val coursesManageSemesterBtn: String,
+    val coursesEmptyTitle: String,
+    val coursesEmptyBody: String,
+    val coursesHiddenEmptyTitle: String,
+    val coursesHiddenEmptyBody: String,
+    val coursesStatsAnnouncements: (Int) -> String,
+    val coursesStatsSections: (Int) -> String,
+    val coursesStatsMaterials: (Int) -> String,
+    val coursesStatsPendingTasks: (Int) -> String,
+    val coursesLatestNoticePrefix: String,
+    val courseOpenOriginalWebBtn: String,
+    val courseFilterAll: String,
+    val courseFilterAnnouncements: String,
+    val courseFilterMaterials: String,
+    val courseFilterTasks: String,
+    val courseExpandAllBtn: String,
+    val courseCollapseAllBtn: String,
+    val courseAnnouncementsHeader: String,
+    val coursePinnedBadge: String,
+    val courseAnnouncementBadge: String,
+    val courseNoAnnouncementsHint: String,
+    val courseOpenPostInWeb: String,
+    val courseSectionsEmptyHint: String,
+    val courseReadFullPageBtn: String,
+    val courseDownloadOpenBtn: String,
+    val courseFilesCountLabel: (Int) -> String,
+    val courseLabelBadge: String,
+    val coursePageBadge: String,
+    val courseForumBadge: String
+)
+
 data class AppStrings(
     val effectiveLanguage: EffectiveLanguage,
     val appTitle: String,
     val appSubtitle: String,
-    // Navigation (3 swipeable pages: Tasks <-> Calendar <-> Settings)
+    // Navigation (Tasks <-> Calendar <-> Courses <-> Settings)
     val navTasks: String,
     val navCalendar: String,
     val navSettings: String,
@@ -297,8 +334,44 @@ data class AppStrings(
     val widgetTodayDateSubtitle: (String, Int) -> String,
     val widgetTodayMaterialBadge: String,
     val widgetTodayEmptyTitle: String,
-    val widgetTodayEmptyBody: String
+    val widgetTodayEmptyBody: String,
+    // Courses Portal & Native Moodle Course Hub
+    val coursePortal: CoursePortalStrings
 ) {
+    val navCourses: String get() = coursePortal.navCourses
+    val showCoursesTabTitle: String get() = coursePortal.showCoursesTabTitle
+    val showCoursesTabDesc: String get() = coursePortal.showCoursesTabDesc
+    val coursesPortalTitle: String get() = coursePortal.coursesPortalTitle
+    val coursesPortalSubtitle: String get() = coursePortal.coursesPortalSubtitle
+    val coursesManageSemesterBtn: String get() = coursePortal.coursesManageSemesterBtn
+    val coursesEmptyTitle: String get() = coursePortal.coursesEmptyTitle
+    val coursesEmptyBody: String get() = coursePortal.coursesEmptyBody
+    val coursesHiddenEmptyTitle: String get() = coursePortal.coursesHiddenEmptyTitle
+    val coursesHiddenEmptyBody: String get() = coursePortal.coursesHiddenEmptyBody
+    val coursesStatsAnnouncements: (Int) -> String get() = coursePortal.coursesStatsAnnouncements
+    val coursesStatsSections: (Int) -> String get() = coursePortal.coursesStatsSections
+    val coursesStatsMaterials: (Int) -> String get() = coursePortal.coursesStatsMaterials
+    val coursesStatsPendingTasks: (Int) -> String get() = coursePortal.coursesStatsPendingTasks
+    val coursesLatestNoticePrefix: String get() = coursePortal.coursesLatestNoticePrefix
+    val courseOpenOriginalWebBtn: String get() = coursePortal.courseOpenOriginalWebBtn
+    val courseFilterAll: String get() = coursePortal.courseFilterAll
+    val courseFilterAnnouncements: String get() = coursePortal.courseFilterAnnouncements
+    val courseFilterMaterials: String get() = coursePortal.courseFilterMaterials
+    val courseFilterTasks: String get() = coursePortal.courseFilterTasks
+    val courseExpandAllBtn: String get() = coursePortal.courseExpandAllBtn
+    val courseCollapseAllBtn: String get() = coursePortal.courseCollapseAllBtn
+    val courseAnnouncementsHeader: String get() = coursePortal.courseAnnouncementsHeader
+    val coursePinnedBadge: String get() = coursePortal.coursePinnedBadge
+    val courseAnnouncementBadge: String get() = coursePortal.courseAnnouncementBadge
+    val courseNoAnnouncementsHint: String get() = coursePortal.courseNoAnnouncementsHint
+    val courseOpenPostInWeb: String get() = coursePortal.courseOpenPostInWeb
+    val courseSectionsEmptyHint: String get() = coursePortal.courseSectionsEmptyHint
+    val courseReadFullPageBtn: String get() = coursePortal.courseReadFullPageBtn
+    val courseDownloadOpenBtn: String get() = coursePortal.courseDownloadOpenBtn
+    val courseFilesCountLabel: (Int) -> String get() = coursePortal.courseFilesCountLabel
+    val courseLabelBadge: String get() = coursePortal.courseLabelBadge
+    val coursePageBadge: String get() = coursePortal.coursePageBadge
+    val courseForumBadge: String get() = coursePortal.courseForumBadge
     fun categoryLabel(category: TaskCategory): String = when (category) {
         TaskCategory.QUIZ -> categoryQuiz
         TaskCategory.ASSIGNMENT -> categoryAssignment
@@ -590,7 +663,43 @@ val ZhCnStrings = AppStrings(
     widgetTodayDateSubtitle = { date, week -> "$date · 第${week}周" },
     widgetTodayMaterialBadge = "课件资料",
     widgetTodayEmptyTitle = "今日暂无截止作业或新课件",
-    widgetTodayEmptyBody = "点击右上角进入课程日历或立即刷新"
+    widgetTodayEmptyBody = "点击右上角进入课程日历或立即刷新",
+    coursePortal = CoursePortalStrings(
+        navCourses = "课程",
+        showCoursesTabTitle = "底部导航显示「课程」标签页",
+        showCoursesTabDesc = "开启时作为第 4 页支持左右滑动；关闭后保留 3 页并在待办页提供悬浮课程入口",
+        coursesPortalTitle = "本学期课程",
+        coursesPortalSubtitle = "点击课程进入原生版 Moodle 主页，浏览公告、每周版块、讲义与作业",
+        coursesManageSemesterBtn = "管理选课",
+        coursesEmptyTitle = "暂无本学期课程",
+        coursesEmptyBody = "连接学校 Moodle 并同步后，本学期课程将自动汇集到这里。",
+        coursesHiddenEmptyTitle = "当前已隐藏全部课程",
+        coursesHiddenEmptyBody = "你已在「本学期课程筛选」中取消勾选所有课程，可点击下方按钮恢复。",
+        coursesStatsAnnouncements = { n -> "公告 $n" },
+        coursesStatsSections = { n -> "版块 $n" },
+        coursesStatsMaterials = { n -> "资料 $n" },
+        coursesStatsPendingTasks = { n -> "待办 $n" },
+        coursesLatestNoticePrefix = "最新消息：",
+        courseOpenOriginalWebBtn = "打开原网页",
+        courseFilterAll = "全部",
+        courseFilterAnnouncements = "公告论坛",
+        courseFilterMaterials = "课件资料",
+        courseFilterTasks = "作业测验",
+        courseExpandAllBtn = "展开全部",
+        courseCollapseAllBtn = "收起全部",
+        courseAnnouncementsHeader = "课程公告与论坛最新帖子",
+        coursePinnedBadge = "置顶",
+        courseAnnouncementBadge = "课程公告",
+        courseNoAnnouncementsHint = "暂无已同步的论坛帖子；可点击上方「打开原网页」直接查看学校论坛。",
+        courseOpenPostInWeb = "在 Moodle 查看原帖",
+        courseSectionsEmptyHint = "该课程暂未同步到详细版块结构，可点击右上角刷新同步或直接打开 Moodle 原网页。",
+        courseReadFullPageBtn = "阅读全文",
+        courseDownloadOpenBtn = "打开 / 下载",
+        courseFilesCountLabel = { n -> "共 $n 个附件" },
+        courseLabelBadge = "课程说明",
+        coursePageBadge = "教学页面",
+        courseForumBadge = "讨论区"
+    )
 )
 
 val EnStrings = AppStrings(
@@ -826,7 +935,43 @@ val EnStrings = AppStrings(
     widgetTodayDateSubtitle = { date, week -> "$date · W$week" },
     widgetTodayMaterialBadge = "Material",
     widgetTodayEmptyTitle = "Nothing due today",
-    widgetTodayEmptyBody = "Tap Calendar to browse weekly uploads"
+    widgetTodayEmptyBody = "Tap Calendar to browse weekly uploads",
+    coursePortal = CoursePortalStrings(
+        navCourses = "Courses",
+        showCoursesTabTitle = "Show Courses Tab in Bottom Bar",
+        showCoursesTabDesc = "Swipeable 4th tab when on; keeps 3 tabs with a floating Courses button on Tasks when off",
+        coursesPortalTitle = "Semester Courses",
+        coursesPortalSubtitle = "Tap any course to open a native Moodle hub with announcements, weekly topics & files",
+        coursesManageSemesterBtn = "Manage Courses",
+        coursesEmptyTitle = "No semester courses yet",
+        coursesEmptyBody = "Connect and sync your school Moodle to browse all enrolled courses here.",
+        coursesHiddenEmptyTitle = "All courses are currently hidden",
+        coursesHiddenEmptyBody = "All courses were unchecked in Current Semester Courses. Tap below to restore them.",
+        coursesStatsAnnouncements = { n -> "$n Notices" },
+        coursesStatsSections = { n -> "$n Sections" },
+        coursesStatsMaterials = { n -> "$n Files" },
+        coursesStatsPendingTasks = { n -> "$n Due" },
+        coursesLatestNoticePrefix = "Latest: ",
+        courseOpenOriginalWebBtn = "Moodle Web",
+        courseFilterAll = "All",
+        courseFilterAnnouncements = "Notices & Forum",
+        courseFilterMaterials = "Materials",
+        courseFilterTasks = "Tasks & Quizzes",
+        courseExpandAllBtn = "Expand All",
+        courseCollapseAllBtn = "Collapse All",
+        courseAnnouncementsHeader = "Announcements & Latest Forum Posts",
+        coursePinnedBadge = "Pinned",
+        courseAnnouncementBadge = "Announcement",
+        courseNoAnnouncementsHint = "No forum posts synced yet; tap Moodle Web above to view the course forum online.",
+        courseOpenPostInWeb = "View Post in Moodle",
+        courseSectionsEmptyHint = "No detailed sections synced yet. Tap Refresh above or open the original Moodle course page.",
+        courseReadFullPageBtn = "Read Full Page",
+        courseDownloadOpenBtn = "Open / Download",
+        courseFilesCountLabel = { n -> "$n files" },
+        courseLabelBadge = "Note",
+        coursePageBadge = "Page",
+        courseForumBadge = "Forum"
+    )
 )
 
 fun stringsFor(language: EffectiveLanguage): AppStrings = when (language) {

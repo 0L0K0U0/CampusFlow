@@ -17,6 +17,10 @@ import com.example.data.model.ColorMode
 import com.example.data.model.ColorPalette
 import com.example.data.model.CompletionFilter
 import com.example.data.model.CourseMaterialEntity
+import com.example.data.model.MoodleCourseEntity
+import com.example.data.model.MoodleCourseItemEntity
+import com.example.data.model.MoodleCourseSectionEntity
+import com.example.data.model.MoodleForumPostEntity
 import com.example.data.model.SourceSyncStatus
 import com.example.data.model.TaskCategory
 import com.example.data.model.TaskSource
@@ -45,10 +49,55 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
+data class CourseSectionWithItems(
+    val section: MoodleCourseSectionEntity,
+    val items: List<MoodleCourseItemEntity>
+)
+
+data class CoursePortalSummary(
+    val courseKey: String,
+    val moodleCourseId: Long?,
+    val shortName: String?,
+    val fullName: String,
+    val summaryText: String?,
+    val courseUrl: String?,
+    val startDateMillis: Long?,
+    val endDateMillis: Long?,
+    val syncedAtMillis: Long?,
+    val sections: List<CourseSectionWithItems> = emptyList(),
+    val forumPosts: List<MoodleForumPostEntity> = emptyList(),
+    val tasks: List<TodoTaskEntity> = emptyList(),
+    val materials: List<CourseMaterialEntity> = emptyList()
+) {
+    val pendingTaskCount: Int get() = tasks.count { !it.isCompleted }
+    val announcementCount: Int get() = forumPosts.size
+    val sectionCount: Int get() = sections.size
+    val materialCount: Int
+        get() = maxOf(
+            sections.sumOf { s -> s.items.count { it.moduleType in PORTAL_MATERIAL_MODULES } },
+            materials.size
+        )
+    val latestAnnouncement: MoodleForumPostEntity? get() = forumPosts.firstOrNull()
+
+    companion object {
+        val PORTAL_MATERIAL_MODULES = setOf(
+            "resource", "folder", "url", "page", "book", "lesson", "lti", "glossary", "imscp"
+        )
+    }
+}
+
+private data class PortalSnapshot(
+    val courses: List<MoodleCourseEntity> = emptyList(),
+    val sections: List<MoodleCourseSectionEntity> = emptyList(),
+    val items: List<MoodleCourseItemEntity> = emptyList(),
+    val forumPosts: List<MoodleForumPostEntity> = emptyList()
+)
+
 data class MainUiState(
     val allTasks: List<TodoTaskEntity> = emptyList(),
     val filteredTasks: List<TodoTaskEntity> = emptyList(),
     val allMaterials: List<CourseMaterialEntity> = emptyList(),
+    val semesterCoursePortals: List<CoursePortalSummary> = emptyList(),
     val availableCourses: List<String> = emptyList(),
     val allCoursesForSelection: List<String> = emptyList(),
     val filterState: TaskFilterState = TaskFilterState(),
@@ -82,6 +131,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _toastEvents = MutableSharedFlow<UiToastEvent>(extraBufferCapacity = 8)
     val toastEvents: SharedFlow<UiToastEvent> = _toastEvents.asSharedFlow()
 
+    private val portalSnapshotFlow = combine(
+        repository.allMoodleCourses,
+        repository.allCourseSections,
+        repository.allCourseItems,
+        repository.allForumPosts
+    ) { courses, sections, items, posts ->
+        PortalSnapshot(courses, sections, items, posts)
+    }
+
     val uiState: StateFlow<MainUiState> = combine(
         repository.allTasks,
         repository.allMaterials,
@@ -90,7 +148,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.knownMoodleCourses,
         repository.moodleConfig,
         repository.moodleSyncStatus,
-        isRefreshing
+        isRefreshing,
+        portalSnapshotFlow
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val rawTasks = values[0] as List<TodoTaskEntity>
@@ -103,8 +162,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val moodleCfg = values[5] as MoodleConfig
         val moodleStatus = values[6] as SourceSyncStatus
         val refreshing = values[7] as Boolean
+        val portalSnapshot = values[8] as PortalSnapshot
 
         val allCoursesForSelection = buildList {
+            portalSnapshot.courses.mapTo(this) { it.courseKey }
             rawTasks.mapNotNullTo(this) { it.courseDisplayLabel() }
             rawMaterials.mapNotNullTo(this) { it.courseDisplayLabel() }
             knownCourses.mapTo(this) { it.trim() }
@@ -115,6 +176,119 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val visibleTasks = TaskFilterSorter.filterVisibleTasksBySemester(rawTasks, settings.hiddenCourses)
         val visibleMaterials = TaskFilterSorter.filterVisibleMaterialsBySemester(rawMaterials, settings.hiddenCourses)
+
+        val coursesByKey = portalSnapshot.courses.associateBy { it.courseKey.lowercase() }
+        val sectionsByCourseKey = portalSnapshot.sections.groupBy { it.courseKey.lowercase() }
+        val itemsBySectionId = portalSnapshot.items.groupBy { it.sectionId }
+        val postsByCourseKey = portalSnapshot.forumPosts.groupBy { it.courseKey.lowercase() }
+        val tasksByCourseKey = visibleTasks.groupBy { it.courseDisplayLabel()?.lowercase().orEmpty() }
+        val materialsByCourseKey = visibleMaterials.groupBy { it.courseDisplayLabel()?.lowercase().orEmpty() }
+        val tasksById = visibleTasks.associateBy { it.id }
+
+        val selectedCourseKeys = allCoursesForSelection.filter { label ->
+            TaskFilterSorter.isCourseVisible(label, settings.hiddenCourses)
+        }
+        val cleanBaseUrl = moodleCfg.baseUrl.trim().trimEnd('/')
+
+        val semesterCoursePortals = selectedCourseKeys.map { courseKey ->
+            val lowerKey = courseKey.lowercase()
+            val courseEntity = coursesByKey[lowerKey]
+            val courseTasks = tasksByCourseKey[lowerKey].orEmpty()
+            val courseMaterials = materialsByCourseKey[lowerKey].orEmpty()
+            val coursePosts = postsByCourseKey[lowerKey].orEmpty()
+            val rawSections = sectionsByCourseKey[lowerKey].orEmpty().sortedBy { it.sectionIndex }
+
+            val sectionWithItems = if (rawSections.isNotEmpty()) {
+                rawSections.map { sec ->
+                    val items = itemsBySectionId[sec.id].orEmpty()
+                        .sortedBy { it.sortOrder }
+                        .map { item ->
+                            val liveTask = item.linkedTaskId?.let { tasksById[it] }
+                            if (liveTask != null) {
+                                item.copy(
+                                    isCompleted = liveTask.isCompleted,
+                                    dueAtMillis = liveTask.dueEpochMillis ?: item.dueAtMillis
+                                )
+                            } else {
+                                item
+                            }
+                        }
+                    CourseSectionWithItems(section = sec, items = items)
+                }
+            } else if (courseMaterials.isNotEmpty()) {
+                courseMaterials
+                    .groupBy { it.sectionName?.takeIf { s -> s.isNotBlank() } ?: "General" }
+                    .entries
+                    .mapIndexed { idx, (secTitle, mats) ->
+                        val secId = "fallback_sec_${lowerKey.hashCode()}_$idx"
+                        CourseSectionWithItems(
+                            section = MoodleCourseSectionEntity(
+                                id = secId,
+                                courseKey = courseKey,
+                                moodleCourseId = courseEntity?.moodleCourseId ?: 0L,
+                                sectionIndex = idx,
+                                title = secTitle,
+                                summaryText = null,
+                                syncedAtMillis = 0L
+                            ),
+                            items = mats.mapIndexed { itemIdx, mat ->
+                                MoodleCourseItemEntity(
+                                    id = mat.id,
+                                    sectionId = secId,
+                                    courseKey = courseKey,
+                                    moodleCourseId = courseEntity?.moodleCourseId ?: 0L,
+                                    moodleModuleId = 0L,
+                                    sectionIndex = idx,
+                                    sortOrder = itemIdx,
+                                    title = mat.title,
+                                    moduleType = mat.moduleType,
+                                    descriptionText = mat.summary,
+                                    pageContentText = null,
+                                    url = mat.url,
+                                    primaryFileUrl = mat.url,
+                                    primaryFileName = mat.fileName,
+                                    fileSizeBytes = mat.fileSizeBytes,
+                                    mimeType = mat.mimeType,
+                                    attachmentsJson = null,
+                                    postedAtMillis = mat.uploadedAtMillis.takeIf { it > 0L },
+                                    dueAtMillis = null,
+                                    linkedTaskId = null,
+                                    isCompleted = false
+                                )
+                            }
+                        )
+                    }
+            } else {
+                emptyList()
+            }
+
+            val fallbackCourseUrl = courseEntity?.courseUrl
+                ?: courseEntity?.moodleCourseId?.takeIf { it > 0L && cleanBaseUrl.isNotBlank() }?.let {
+                    "$cleanBaseUrl/course/view.php?id=$it"
+                }
+                ?: cleanBaseUrl.takeIf { it.isNotBlank() }?.let { "$it/my/" }
+
+            CoursePortalSummary(
+                courseKey = courseKey,
+                moodleCourseId = courseEntity?.moodleCourseId,
+                shortName = courseEntity?.shortName
+                    ?: courseTasks.firstNotNullOfOrNull { it.courseCode }
+                    ?: courseMaterials.firstNotNullOfOrNull { it.courseCode },
+                fullName = courseEntity?.fullName
+                    ?: courseTasks.firstNotNullOfOrNull { it.courseName }
+                    ?: courseMaterials.firstNotNullOfOrNull { it.courseName }
+                    ?: courseKey,
+                summaryText = courseEntity?.summaryText,
+                courseUrl = fallbackCourseUrl,
+                startDateMillis = courseEntity?.startDateMillis,
+                endDateMillis = courseEntity?.endDateMillis,
+                syncedAtMillis = courseEntity?.syncedAtMillis,
+                sections = sectionWithItems,
+                forumPosts = coursePosts,
+                tasks = courseTasks,
+                materials = courseMaterials
+            )
+        }
 
         val now = System.currentTimeMillis()
         val filtered = TaskFilterSorter.filterAndSort(
@@ -149,6 +323,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             allTasks = visibleTasks,
             filteredTasks = filtered,
             allMaterials = visibleMaterials,
+            semesterCoursePortals = semesterCoursePortals,
             availableCourses = courses,
             allCoursesForSelection = allCoursesForSelection,
             filterState = filter,
@@ -408,6 +583,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setCollapseNavOnScroll(collapse: Boolean) {
         viewModelScope.launch { repository.setCollapseNavOnScroll(collapse) }
+    }
+
+    fun setShowCoursesTabInBottomNav(show: Boolean) {
+        viewModelScope.launch { repository.setShowCoursesTabInBottomNav(show) }
     }
 
     fun setShowTaskNotesPreview(show: Boolean) {

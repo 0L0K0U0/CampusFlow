@@ -2,6 +2,7 @@ package com.example.data
 
 import com.example.data.local.CourseMaterialDao
 import com.example.data.local.MoodleConfig
+import com.example.data.local.MoodleCoursePortalDao
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.TodoDao
 import com.example.data.local.UserSettings
@@ -10,6 +11,10 @@ import com.example.data.model.BackgroundPreset
 import com.example.data.model.ColorMode
 import com.example.data.model.ColorPalette
 import com.example.data.model.CourseMaterialEntity
+import com.example.data.model.MoodleCourseEntity
+import com.example.data.model.MoodleCourseItemEntity
+import com.example.data.model.MoodleCourseSectionEntity
+import com.example.data.model.MoodleForumPostEntity
 import com.example.data.model.SourceSyncStatus
 import com.example.data.model.TaskCategory
 import com.example.data.model.TaskSource
@@ -18,6 +23,7 @@ import com.example.data.model.UiStyle
 import com.example.domain.MergeSyncStats
 import com.example.domain.TaskSyncEngine
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import java.util.UUID
 
 class TodoRepository(
@@ -25,10 +31,15 @@ class TodoRepository(
     private val materialDao: CourseMaterialDao,
     private val prefs: PreferencesRepository,
     private val syncEngine: TaskSyncEngine,
+    private val portalDao: MoodleCoursePortalDao? = null,
     private val onDataChanged: () -> Unit = {}
 ) {
     val allTasks: Flow<List<TodoTaskEntity>> = todoDao.observeAllTasks()
     val allMaterials: Flow<List<CourseMaterialEntity>> = materialDao.observeAllMaterials()
+    val allMoodleCourses: Flow<List<MoodleCourseEntity>> = portalDao?.observeCourses() ?: flowOf(emptyList())
+    val allCourseSections: Flow<List<MoodleCourseSectionEntity>> = portalDao?.observeSections() ?: flowOf(emptyList())
+    val allCourseItems: Flow<List<MoodleCourseItemEntity>> = portalDao?.observeItems() ?: flowOf(emptyList())
+    val allForumPosts: Flow<List<MoodleForumPostEntity>> = portalDao?.observeForumPosts() ?: flowOf(emptyList())
     val userSettings: Flow<UserSettings> = prefs.userSettings
     val knownMoodleCourses: Flow<Set<String>> = prefs.knownMoodleCourses
     val moodleConfig: Flow<MoodleConfig> = prefs.moodleConfig
@@ -185,6 +196,10 @@ class TodoRepository(
     suspend fun showAllSemesterCourses() {
         prefs.showAllSemesterCourses()
         onDataChanged()
+    }
+
+    suspend fun setShowCoursesTabInBottomNav(show: Boolean) {
+        prefs.setShowCoursesTabInBottomNav(show)
     }
 
     private fun extractOptionalCourseCode(raw: String?): String? {

@@ -59,7 +59,8 @@ data class UserSettings(
     val syncOnWifiOnly: Boolean = false,
     val dueSoonHours: Int = 48,
     val hideCompletedTasks: Boolean = false,
-    val hiddenCourses: Set<String> = emptySet()
+    val hiddenCourses: Set<String> = emptySet(),
+    val showCoursesTabInBottomNav: Boolean = true
 )
 
 data class MoodleConfig(
@@ -95,6 +96,7 @@ class PreferencesRepository(private val context: Context) {
         val DUE_SOON_HOURS = intPreferencesKey("due_soon_hours")
         val HIDE_COMPLETED_TASKS = booleanPreferencesKey("hide_completed_tasks")
         val HIDDEN_SEMESTER_COURSES = stringSetPreferencesKey("hidden_semester_courses")
+        val SHOW_COURSES_TAB_IN_NAV = booleanPreferencesKey("show_courses_tab_in_nav")
         val KNOWN_MOODLE_COURSES = stringSetPreferencesKey("known_moodle_courses")
         val LEGACY_HAS_SEEDED_DEMO = booleanPreferencesKey("has_seeded_demo")
 
@@ -136,7 +138,8 @@ class PreferencesRepository(private val context: Context) {
             syncOnWifiOnly = prefs[Keys.SYNC_WIFI_ONLY] ?: false,
             dueSoonHours = prefs[Keys.DUE_SOON_HOURS] ?: 48,
             hideCompletedTasks = prefs[Keys.HIDE_COMPLETED_TASKS] ?: false,
-            hiddenCourses = prefs[Keys.HIDDEN_SEMESTER_COURSES] ?: emptySet()
+            hiddenCourses = prefs[Keys.HIDDEN_SEMESTER_COURSES] ?: emptySet(),
+            showCoursesTabInBottomNav = prefs[Keys.SHOW_COURSES_TAB_IN_NAV] ?: true
         )
     }
 
@@ -275,6 +278,10 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun showAllSemesterCourses() {
         dataStore.edit { it.remove(Keys.HIDDEN_SEMESTER_COURSES) }
+    }
+
+    suspend fun setShowCoursesTabInBottomNav(show: Boolean) {
+        dataStore.edit { it[Keys.SHOW_COURSES_TAB_IN_NAV] = show }
     }
 
     suspend fun saveKnownMoodleCourses(courses: Set<String>) {

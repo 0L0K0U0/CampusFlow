@@ -1,6 +1,7 @@
 package com.example.domain
 
 import com.example.data.local.CourseMaterialDao
+import com.example.data.local.MoodleCoursePortalDao
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.TodoDao
 import com.example.data.model.CourseMaterialEntity
@@ -23,7 +24,8 @@ class TaskSyncEngine(
     private val todoDao: TodoDao,
     private val materialDao: CourseMaterialDao? = null,
     private val prefs: PreferencesRepository,
-    private val moodleClient: MoodleApiClient
+    private val moodleClient: MoodleApiClient,
+    private val portalDao: MoodleCoursePortalDao? = null
 ) {
     suspend fun syncMoodle(): Result<MergeSyncStats> {
         val config = prefs.moodleConfig.first()
@@ -43,6 +45,12 @@ class TaskSyncEngine(
                 }
                 val stats = mergeAndPersist(fetched.tasks, TaskSource.MOODLE)
                 materialDao?.replaceSyncedMaterials(fetched.materials)
+                portalDao?.replaceAllPortalData(
+                    courses = fetched.coursePortals,
+                    sections = fetched.courseSections,
+                    items = fetched.courseItems,
+                    posts = fetched.forumPosts
+                )
                 prefs.updateMoodleSyncStatus(
                     state = SyncState.SUCCESS,
                     lastSyncMillis = System.currentTimeMillis(),

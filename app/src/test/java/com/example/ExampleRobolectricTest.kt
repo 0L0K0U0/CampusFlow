@@ -35,6 +35,11 @@ import com.example.data.model.BackgroundPreset
 import com.example.data.model.ColorMode
 import com.example.data.model.ColorPalette
 import com.example.data.model.CourseMaterialEntity
+import com.example.data.model.MoodleCourseAttachment
+import com.example.data.model.MoodleCourseEntity
+import com.example.data.model.MoodleCourseItemEntity
+import com.example.data.model.MoodleCourseSectionEntity
+import com.example.data.model.MoodleForumPostEntity
 import com.example.data.model.SyncState
 import com.example.data.model.TaskCategory
 import com.example.data.model.TaskSource
@@ -184,7 +189,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `horizontal pager swipe and bottom nav tabs switch between tasks calendar and settings`() {
+    fun `horizontal pager swipe and bottom nav tabs switch between tasks calendar courses and settings`() {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("main_horizontal_pager").assertIsDisplayed()
         composeRule.onNodeWithTag("home_task_list").assertIsDisplayed()
@@ -196,14 +201,25 @@ class ExampleRobolectricTest {
         }
         composeRule.onNodeWithTag("calendar_grid_card").assertIsDisplayed()
 
-        // Swipe left from Calendar -> Settings
+        // Swipe left from Calendar -> Courses
+        composeRule.onNodeWithTag("main_horizontal_pager").performTouchInput { swipeLeft() }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("courses_portal_list").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("courses_portal_list").assertIsDisplayed()
+
+        // Swipe left from Courses -> Settings
         composeRule.onNodeWithTag("main_horizontal_pager").performTouchInput { swipeLeft() }
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag("settings_list").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("settings_list").assertIsDisplayed()
 
-        // Swipe right from Settings -> Calendar
+        // Swipe right from Settings -> Courses -> Calendar
+        composeRule.onNodeWithTag("main_horizontal_pager").performTouchInput { swipeRight() }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("courses_portal_list").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("main_horizontal_pager").performTouchInput { swipeRight() }
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag("calendar_grid_card").fetchSemanticsNodes().isNotEmpty()
@@ -345,6 +361,7 @@ class ExampleRobolectricTest {
         }
         composeRule.onNodeWithTag("nav_tasks").assert(hasText("Tasks"))
         composeRule.onNodeWithTag("nav_calendar").assert(hasText("Calendar"))
+        composeRule.onNodeWithTag("nav_courses").assert(hasText("Courses"))
         composeRule.onNodeWithTag("nav_settings").assert(hasText("Settings"))
 
         // Switch Language to Simplified Chinese
@@ -688,5 +705,312 @@ class ExampleRobolectricTest {
         assertEquals(R.layout.widget_upcoming_tasks, upcomingViews.layoutId)
         assertEquals(R.layout.widget_deadline_countdown, countdownViews.layoutId)
         assertEquals(R.layout.widget_today_overview, todayViews.layoutId)
+    }
+
+    @Test
+    fun `courses portal displays selected semester moodle hub and supports toggling floating courses entry`() {
+        composeRule.waitForIdle()
+        val app = composeRule.activity.application as CampusFlowApp
+        val db = app.container.database
+        val now = System.currentTimeMillis()
+
+        val selectedCourse = MoodleCourseEntity(
+            courseKey = "CS 301 · Data Structures",
+            moodleCourseId = 301L,
+            shortName = "CS 301",
+            fullName = "CS 301 · Data Structures & Algorithms",
+            summaryText = "Weekly lectures, lab assignments, and algorithm reading guides.",
+            courseUrl = "https://moodle.uni.edu/course/view.php?id=301",
+            syncedAtMillis = now
+        )
+        val hiddenOldCourse = MoodleCourseEntity(
+            courseKey = "HIST 100 · Ancient History",
+            moodleCourseId = 100L,
+            shortName = "HIST 100",
+            fullName = "HIST 100 · Ancient History",
+            courseUrl = "https://moodle.uni.edu/course/view.php?id=100",
+            syncedAtMillis = now
+        )
+        val secGeneral = MoodleCourseSectionEntity(
+            id = "sec_301_0",
+            courseKey = selectedCourse.courseKey,
+            moodleCourseId = 301L,
+            sectionIndex = 0,
+            title = "General",
+            summaryText = "Welcome to CS 301! Lab sessions start Week 2."
+        )
+        val secWeek1 = MoodleCourseSectionEntity(
+            id = "sec_301_1",
+            courseKey = selectedCourse.courseKey,
+            moodleCourseId = 301L,
+            sectionIndex = 1,
+            title = "Week 1: Trees & Graphs",
+            summaryText = "Please review BFS/DFS slides before tutorial."
+        )
+        val labelItem = MoodleCourseItemEntity(
+            id = "item_301_label",
+            sectionId = secGeneral.id,
+            courseKey = selectedCourse.courseKey,
+            moodleCourseId = 301L,
+            moodleModuleId = 1001L,
+            sectionIndex = 0,
+            sortOrder = 0,
+            title = "Office Hours Note",
+            moduleType = "label",
+            descriptionText = "TA office hours are held every Wednesday at 15:00 in Room 402."
+        )
+        val pageItem = MoodleCourseItemEntity(
+            id = "item_301_page",
+            sectionId = secWeek1.id,
+            courseKey = selectedCourse.courseKey,
+            moodleCourseId = 301L,
+            moodleModuleId = 1002L,
+            sectionIndex = 1,
+            sortOrder = 0,
+            title = "Syllabus & Grading Policy",
+            moduleType = "page",
+            descriptionText = "Course policy overview",
+            pageContentText = "Assignments 40%, Quizzes 20%, Final Exam 40%.",
+            url = "https://moodle.uni.edu/mod/page/view.php?id=1002"
+        )
+        val folderItem = MoodleCourseItemEntity(
+            id = "item_301_folder",
+            sectionId = secWeek1.id,
+            courseKey = selectedCourse.courseKey,
+            moodleCourseId = 301L,
+            moodleModuleId = 1003L,
+            sectionIndex = 1,
+            sortOrder = 1,
+            title = "Week 1 Slides & Starter Code",
+            moduleType = "folder",
+            attachmentsJson = MoodleApiClient.encodeAttachments(
+                listOf(
+                    MoodleCourseAttachment("W1_Slides.pdf", "https://moodle.uni.edu/pluginfile.php/1003/W1_Slides.pdf", 204800L),
+                    MoodleCourseAttachment("Starter.zip", "https://moodle.uni.edu/pluginfile.php/1003/Starter.zip", 51200L)
+                )
+            ),
+            url = "https://moodle.uni.edu/mod/folder/view.php?id=1003"
+        )
+        val assignTask = TodoTaskEntity(
+            id = "task_301_assign",
+            title = "Lab 1 Balanced Trees",
+            category = TaskCategory.ASSIGNMENT,
+            courseName = selectedCourse.courseKey,
+            courseCode = "CS 301",
+            dueEpochMillis = now + 86_400_000L,
+            hasMoodleSource = true,
+            moodleUrl = "https://moodle.uni.edu/mod/assign/view.php?id=1004"
+        )
+        val assignItem = MoodleCourseItemEntity(
+            id = "item_301_assign",
+            sectionId = secWeek1.id,
+            courseKey = selectedCourse.courseKey,
+            moodleCourseId = 301L,
+            moodleModuleId = 1004L,
+            sectionIndex = 1,
+            sortOrder = 2,
+            title = "Lab 1 Balanced Trees",
+            moduleType = "assign",
+            dueAtMillis = assignTask.dueEpochMillis,
+            linkedTaskId = assignTask.id,
+            url = assignTask.moodleUrl
+        )
+        val forumPost = MoodleForumPostEntity(
+            id = "post_301_1",
+            courseKey = selectedCourse.courseKey,
+            moodleCourseId = 301L,
+            forumId = 50L,
+            forumName = "Announcements",
+            isAnnouncementForum = true,
+            discussionId = 88L,
+            subject = "Midterm Date Confirmed",
+            messageText = "The midterm exam will take place in Week 8.",
+            authorName = "Prof. Lin",
+            pinned = true,
+            createdAtMillis = now - 3_600_000L,
+            url = "https://moodle.uni.edu/mod/forum/discuss.php?d=88"
+        )
+
+        runBlocking {
+            app.container.preferencesRepository.setCourseVisibleInSemester(hiddenOldCourse.courseKey, false)
+            db.todoDao().upsert(assignTask)
+            db.moodleCoursePortalDao().replaceAllPortalData(
+                courses = listOf(selectedCourse, hiddenOldCourse),
+                sections = listOf(secGeneral, secWeek1),
+                items = listOf(labelItem, pageItem, folderItem, assignItem),
+                posts = listOf(forumPost)
+            )
+        }
+
+        // Open Courses 4th tab from bottom bar
+        composeRule.onNodeWithTag("nav_courses").assertIsDisplayed().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("course_portal_card_${selectedCourse.courseKey}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(
+            composeRule.onAllNodesWithTag("course_portal_card_${hiddenOldCourse.courseKey}")
+                .fetchSemanticsNodes().isEmpty()
+        )
+
+        // Click CS 301 card -> Native Course Moodle Detail Hub
+        composeRule.onNodeWithTag("course_portal_card_${selectedCourse.courseKey}").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("course_detail_hero").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("course_detail_open_web_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("course_announcements_card").assertIsDisplayed()
+        composeRule.onNodeWithText("Midterm Date Confirmed").assertIsDisplayed()
+
+        // Scroll to General section label & Week 1 Page reader
+        composeRule.onNodeWithTag("course_detail_list")
+            .performScrollToNode(hasTestTag("course_label_item_1001"))
+        composeRule.onNodeWithTag("course_label_item_1001").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("course_detail_list")
+            .performScrollToNode(hasTestTag("course_read_page_btn_1002"))
+        composeRule.onNodeWithTag("course_read_page_btn_1002").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("course_page_reader_dialog").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(
+            hasText("Assignments 40%, Quizzes 20%, Final Exam 40%.") and
+                hasAnyAncestor(hasTestTag("course_page_reader_dialog"))
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag("course_page_reader_close_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("course_page_reader_dialog").fetchSemanticsNodes().isEmpty()
+        }
+
+        // Navigate back to Courses tab, then open Settings and toggle Courses tab off -> 3 tabs + floating button
+        composeRule.onNodeWithTag("course_detail_back_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("nav_settings").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("nav_settings").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("settings_list")
+                .fetchSemanticsNodes()
+                .any { it.boundsInRoot.left == 0f && it.boundsInRoot.width > 0f }
+        }
+        composeRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("bg_preset_sunset"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("show_courses_tab_switch")
+            .assertIsDisplayed()
+            .assertIsOn()
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("nav_courses").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag("nav_tasks").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("home_floating_courses_btn").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("home_floating_courses_btn").assertIsDisplayed().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("courses_portal_list").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("course_portal_card_${selectedCourse.courseKey}").assertIsDisplayed()
+    }
+
+    @Test
+    fun `room migration 2 to 3 preserves existing tasks and adds course portal tables`(): Unit = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_2_3_test.db"
+        context.deleteDatabase(dbName)
+
+        val sqliteDb = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(
+            context.getDatabasePath(dbName).apply { parentFile?.mkdirs() },
+            null
+        )
+        sqliteDb.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS todo_tasks (
+                id TEXT NOT NULL PRIMARY KEY,
+                title TEXT NOT NULL,
+                category TEXT NOT NULL,
+                courseName TEXT,
+                courseCode TEXT,
+                dueEpochMillis INTEGER,
+                isDatePending INTEGER NOT NULL,
+                isCompleted INTEGER NOT NULL,
+                completedAtMillis INTEGER,
+                hasMoodleSource INTEGER NOT NULL,
+                hasManualSource INTEGER NOT NULL,
+                moodleEventId TEXT,
+                moodleUrl TEXT,
+                moodleModuleType TEXT,
+                notes TEXT,
+                dedupKey TEXT,
+                createdAtMillis INTEGER NOT NULL,
+                updatedAtMillis INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        sqliteDb.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS course_materials (
+                id TEXT NOT NULL PRIMARY KEY,
+                title TEXT NOT NULL,
+                courseName TEXT,
+                courseCode TEXT,
+                sectionName TEXT,
+                moduleType TEXT NOT NULL,
+                fileName TEXT,
+                fileSizeBytes INTEGER,
+                mimeType TEXT,
+                url TEXT,
+                summary TEXT,
+                uploadedAtMillis INTEGER NOT NULL,
+                isDemo INTEGER NOT NULL,
+                createdAtMillis INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        sqliteDb.execSQL(
+            """
+            INSERT INTO todo_tasks (
+                id, title, category, courseName, courseCode, dueEpochMillis,
+                isDatePending, isCompleted, completedAtMillis, hasMoodleSource,
+                hasManualSource, moodleEventId, moodleUrl, moodleModuleType,
+                notes, dedupKey, createdAtMillis, updatedAtMillis
+            ) VALUES (
+                'legacy_1', 'Pre-migration Task', 'ASSIGNMENT', 'CS 200', 'CS 200', 1795600000000,
+                0, 0, NULL, 1, 0, 'ev_1', 'https://moodle.uni.edu/mod/assign/view.php?id=1', 'assign',
+                NULL, 'cs200_pre', 1000, 1000
+            )
+            """.trimIndent()
+        )
+        sqliteDb.version = 2
+        sqliteDb.close()
+
+        val migratedDb = androidx.room.Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+            .allowMainThreadQueries()
+            .build()
+
+        val tasks = migratedDb.todoDao().getAllTasksOnce()
+        assertEquals(1, tasks.size)
+        assertEquals("legacy_1", tasks.first().id)
+
+        migratedDb.moodleCoursePortalDao().replaceAllPortalData(
+            courses = listOf(
+                MoodleCourseEntity(
+                    courseKey = "CS 200",
+                    moodleCourseId = 200L,
+                    shortName = "CS 200",
+                    fullName = "CS 200 Systems",
+                    courseUrl = "https://moodle.uni.edu/course/view.php?id=200"
+                )
+            ),
+            sections = emptyList(),
+            items = emptyList(),
+            posts = emptyList()
+        )
+        assertEquals(1, migratedDb.moodleCoursePortalDao().getCoursesOnce().size)
+        migratedDb.close()
+        context.deleteDatabase(dbName)
     }
 }

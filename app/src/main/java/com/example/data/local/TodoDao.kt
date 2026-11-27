@@ -6,6 +6,10 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.example.data.model.CourseMaterialEntity
+import com.example.data.model.MoodleCourseEntity
+import com.example.data.model.MoodleCourseItemEntity
+import com.example.data.model.MoodleCourseSectionEntity
+import com.example.data.model.MoodleForumPostEntity
 import com.example.data.model.TodoTaskEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -70,5 +74,73 @@ interface CourseMaterialDao {
         if (materials.isNotEmpty()) {
             upsertAll(materials)
         }
+    }
+}
+
+@Dao
+interface MoodleCoursePortalDao {
+    @Query("SELECT * FROM moodle_courses ORDER BY fullName ASC")
+    fun observeCourses(): Flow<List<MoodleCourseEntity>>
+
+    @Query("SELECT * FROM moodle_course_sections ORDER BY sectionIndex ASC")
+    fun observeSections(): Flow<List<MoodleCourseSectionEntity>>
+
+    @Query("SELECT * FROM moodle_course_items ORDER BY sectionIndex ASC, sortOrder ASC")
+    fun observeItems(): Flow<List<MoodleCourseItemEntity>>
+
+    @Query("SELECT * FROM moodle_forum_posts ORDER BY pinned DESC, isAnnouncementForum DESC, createdAtMillis DESC")
+    fun observeForumPosts(): Flow<List<MoodleForumPostEntity>>
+
+    @Query("SELECT * FROM moodle_courses ORDER BY fullName ASC")
+    suspend fun getCoursesOnce(): List<MoodleCourseEntity>
+
+    @Query("SELECT * FROM moodle_course_sections ORDER BY sectionIndex ASC")
+    suspend fun getSectionsOnce(): List<MoodleCourseSectionEntity>
+
+    @Query("SELECT * FROM moodle_course_items ORDER BY sectionIndex ASC, sortOrder ASC")
+    suspend fun getItemsOnce(): List<MoodleCourseItemEntity>
+
+    @Query("SELECT * FROM moodle_forum_posts ORDER BY pinned DESC, isAnnouncementForum DESC, createdAtMillis DESC")
+    suspend fun getForumPostsOnce(): List<MoodleForumPostEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCourses(courses: List<MoodleCourseEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSections(sections: List<MoodleCourseSectionEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertItems(items: List<MoodleCourseItemEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertForumPosts(posts: List<MoodleForumPostEntity>)
+
+    @Query("DELETE FROM moodle_courses")
+    suspend fun clearCourses()
+
+    @Query("DELETE FROM moodle_course_sections")
+    suspend fun clearSections()
+
+    @Query("DELETE FROM moodle_course_items")
+    suspend fun clearItems()
+
+    @Query("DELETE FROM moodle_forum_posts")
+    suspend fun clearForumPosts()
+
+    @Transaction
+    suspend fun replaceAllPortalData(
+        courses: List<MoodleCourseEntity>,
+        sections: List<MoodleCourseSectionEntity>,
+        items: List<MoodleCourseItemEntity>,
+        posts: List<MoodleForumPostEntity>
+    ) {
+        clearItems()
+        clearSections()
+        clearForumPosts()
+        clearCourses()
+        if (courses.isNotEmpty()) upsertCourses(courses)
+        if (sections.isNotEmpty()) upsertSections(sections)
+        if (items.isNotEmpty()) upsertItems(items)
+        if (posts.isNotEmpty()) upsertForumPosts(posts)
     }
 }

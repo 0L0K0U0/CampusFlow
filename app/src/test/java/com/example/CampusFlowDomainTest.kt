@@ -11,8 +11,11 @@ import com.example.data.remote.MoodleApiClient
 import com.example.data.remote.MoodleCourseDto
 import com.example.data.remote.MoodleCourseModuleDto
 import com.example.data.remote.MoodleCourseSectionDto
+import com.example.data.remote.MoodleForumDiscussionDto
+import com.example.data.remote.MoodleForumDto
 import com.example.data.remote.MoodleModuleContentDto
 import com.example.data.remote.MoodleModuleDateDto
+import com.example.data.remote.MoodlePageDto
 import com.example.domain.CalendarHelper
 import com.example.domain.CalendarSelectionMode
 import com.example.domain.TaskFilterSorter
@@ -485,5 +488,190 @@ class CampusFlowDomainTest {
             hiddenCourses = hidden
         )
         assertEquals(listOf("m_cur"), visibleMats.map { it.id })
+    }
+
+    @Test
+    fun `moodle rich html formatter and authenticated pluginfile url builder work accurately`() {
+        val rawHtml = "<p>Welcome to <b>Week 1</b>!</p><ul><li>Read syllabus</li><li>Install Android Studio &amp; JDK</li></ul>"
+        val formatted = MoodleApiClient.formatRichHtmlToReadableText(rawHtml)
+        assertTrue(formatted!!.contains("Welcome to Week 1!"))
+        assertTrue(formatted.contains("• Read syllabus"))
+        assertTrue(formatted.contains("• Install Android Studio & JDK"))
+
+        val tokenized = MoodleApiClient.buildAuthenticatedMoodleUrl(
+            rawUrl = "https://moodle.uni.edu/pluginfile.php/42/mod_resource/content/1/slides.pdf",
+            baseUrl = "https://moodle.uni.edu",
+            token = "secret_tok_999"
+        )
+        assertEquals(
+            "https://moodle.uni.edu/webservice/pluginfile.php/42/mod_resource/content/1/slides.pdf?token=secret_tok_999",
+            tokenized
+        )
+
+        val external = MoodleApiClient.buildAuthenticatedMoodleUrl(
+            rawUrl = "https://external.example.com/pluginfile.php/test.pdf",
+            baseUrl = "https://moodle.uni.edu",
+            token = "secret_tok_999"
+        )
+        assertEquals("https://external.example.com/pluginfile.php/test.pdf", external)
+    }
+
+    @Test
+    fun `extractCoursePortalData parses sections labels pages folders announcements and links tasks`() {
+        val course = MoodleCourseDto(
+            id = 77L,
+            shortname = "CS 301",
+            fullname = "CS 301 · Data Structures",
+            summary = "<p>Core algorithms &amp; data structures course.</p>"
+        )
+        val sections = listOf(
+            MoodleCourseSectionDto(
+                id = 100L,
+                name = "General",
+                section = 0,
+                summary = "<p>Course office hours: Tue 14:00-16:00</p>",
+                visible = 1,
+                modules = listOf(
+                    MoodleCourseModuleDto(
+                        id = 501L,
+                        name = "Welcome Notice",
+                        modname = "label",
+                        visible = 1,
+                        description = "<p>Please read the lab safety rules before Friday.</p>"
+                    )
+                )
+            ),
+            MoodleCourseSectionDto(
+                id = 101L,
+                name = "Week 1: Asymptotic Complexity",
+                section = 1,
+                summary = "<p>Big-O, Omega, and Theta analysis.</p>",
+                visible = 1,
+                modules = listOf(
+                    MoodleCourseModuleDto(
+                        id = 502L,
+                        url = "https://moodle.uni.edu/mod/page/view.php?id=502",
+                        name = "Reading Guide",
+                        modname = "page",
+                        visible = 1
+                    ),
+                    MoodleCourseModuleDto(
+                        id = 503L,
+                        url = "https://moodle.uni.edu/mod/folder/view.php?id=503",
+                        name = "Lecture Pack",
+                        modname = "folder",
+                        visible = 1,
+                        contents = listOf(
+                            MoodleModuleContentDto(
+                                filename = "W1_Slides.pdf",
+                                fileurl = "https://moodle.uni.edu/pluginfile.php/503/W1_Slides.pdf",
+                                filesize = 500_000L,
+                                mimetype = "application/pdf",
+                                timecreated = 1_795_400_000L
+                            ),
+                            MoodleModuleContentDto(
+                                filename = "W1_Code.zip",
+                                fileurl = "https://moodle.uni.edu/pluginfile.php/503/W1_Code.zip",
+                                filesize = 120_000L,
+                                mimetype = "application/zip",
+                                timecreated = 1_795_400_000L
+                            )
+                        )
+                    ),
+                    MoodleCourseModuleDto(
+                        id = 504L,
+                        url = "https://moodle.uni.edu/mod/assign/view.php?id=504",
+                        name = "Homework 1: Big-O Proofs",
+                        modname = "assign",
+                        visible = 1
+                    )
+                )
+            )
+        )
+        val forums = listOf(
+            MoodleForumDto(id = 900L, course = 77L, type = "general", name = "Q&A Forum"),
+            MoodleForumDto(id = 901L, course = 77L, type = "news", name = "Announcements")
+        )
+        val discussions = mapOf(
+            900L to listOf(
+                MoodleForumDiscussionDto(
+                    id = 1L,
+                    discussion = 11L,
+                    subject = "Question about Lab 1",
+                    message = "<p>Can we use Kotlin 2.0?</p>",
+                    userfullname = "Alice",
+                    pinned = false,
+                    created = 1_795_410_000L
+                )
+            ),
+            901L to listOf(
+                MoodleForumDiscussionDto(
+                    id = 2L,
+                    discussion = 22L,
+                    subject = "Midterm Room Updated",
+                    message = "<p>Moved to Hall B.</p>",
+                    userfullname = "Prof. Chen",
+                    pinned = true,
+                    created = 1_795_405_000L
+                )
+            )
+        )
+        val pages = mapOf(
+            502L to MoodlePageDto(
+                id = 88L,
+                coursemodule = 502L,
+                course = 77L,
+                name = "Reading Guide",
+                intro = "<p>Required chapters:</p>",
+                content = "<p>CLRS Chapters 1-3.</p>"
+            )
+        )
+        val linkedTask = TodoTaskEntity(
+            id = "moodle_cm_504",
+            title = "Homework 1: Big-O Proofs",
+            category = TaskCategory.ASSIGNMENT,
+            courseName = "CS 301 · Data Structures",
+            courseCode = "CS 301",
+            dueEpochMillis = 1_795_600_000_000L,
+            isCompleted = true,
+            hasMoodleSource = true,
+            moodleUrl = "https://moodle.uni.edu/mod/assign/view.php?id=504"
+        )
+
+        val parsed = MoodleApiClient.extractCoursePortalData(
+            baseUrl = "https://moodle.uni.edu",
+            course = course,
+            sections = sections,
+            forums = forums,
+            discussionsByForumId = discussions,
+            pagesByCourseModuleId = pages,
+            tasksByCmId = mapOf(504L to linkedTask)
+        )
+
+        assertEquals("CS 301 · Data Structures", parsed.course.courseKey)
+        assertEquals("https://moodle.uni.edu/course/view.php?id=77", parsed.course.courseUrl)
+        assertEquals(2, parsed.sections.size)
+        assertEquals("General", parsed.sections[0].title)
+        assertTrue(parsed.sections[0].summaryText!!.contains("Tue 14:00-16:00"))
+        assertEquals(4, parsed.items.size)
+
+        val pageItem = parsed.items.first { it.moodleModuleId == 502L }
+        assertTrue(pageItem.pageContentText!!.contains("CLRS Chapters 1-3"))
+
+        val folderItem = parsed.items.first { it.moodleModuleId == 503L }
+        val attachments = MoodleApiClient.decodeAttachments(folderItem.attachmentsJson)
+        assertEquals(2, attachments.size)
+        assertEquals("W1_Slides.pdf", attachments[0].fileName)
+        assertEquals("W1_Code.zip", attachments[1].fileName)
+
+        val assignItem = parsed.items.first { it.moodleModuleId == 504L }
+        assertEquals("moodle_cm_504", assignItem.linkedTaskId)
+        assertTrue(assignItem.isCompleted)
+        assertEquals(1_795_600_000_000L, assignItem.dueAtMillis)
+
+        // Pinned / Announcement forum post should appear first
+        assertEquals(2, parsed.forumPosts.size)
+        assertEquals("Midterm Room Updated", parsed.forumPosts.first().subject)
+        assertTrue(parsed.forumPosts.first().pinned)
     }
 }
